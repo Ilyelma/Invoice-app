@@ -83,3 +83,17 @@ Numéros libres : calculés à partir des numéros séquentiels générés par l
 10. Statuts de facture attendus (filtre « statut ») : brouillon / émise / payée ? Autre ?
 11. Devise et TVA par défaut : DH et 20 / 14 / 10 / 7 % (Maroc) comme valeurs de départ configurables ?
 12. **Réutiliser des numéros supprimés** peut être contraire à l'obligation de numérotation continue dans certains pays (dont le Maroc et la France). Confirmes-tu ce comportement ?
+
+## 6. Décisions validées (réponses du 17/12/2026)
+
+| Sujet | Décision |
+|---|---|
+| Stack | Next.js + PostgreSQL + Prisma. Contrainte n°1 : **gratuit** → base Neon (offre gratuite, 0,5 Go). Aucune API propre à Vercel (ni Vercel Blob ni Vercel Postgres) pour pouvoir changer d'hébergeur. |
+| Hébergement | ⚠️ L'offre gratuite Vercel (Hobby) est réservée à un usage **non commercial**. Une facturation d'entreprises peut ne pas y avoir droit. Alternatives gratuites qui acceptent l'usage commercial : Netlify ou Cloudflare. Choix à confirmer avant la mise en ligne. |
+| Ancienne application | Déplacée dans `legacy/` (référence pour les modèles de facture). Pas de migration des anciennes données. |
+| Clients et produits | **Communs à toutes les entreprises** (écart volontaire avec le §1 du cahier des charges). Factures, numérotation, déclaration et pointage restent par entreprise. |
+| Entreprises | Structure multi-entreprises conservée, mais **une seule entreprise préparée** pour l'instant. |
+| Modèles PDF | Un modèle par entreprise (champ `Company.template`). Un seul modèle construit au départ. |
+| PDF de référence | Le PDF est stocké en base à chaque version de la facture. Le re-téléchargement renvoie ce fichier. |
+| Rôles | Admin / Écriture & lecture / Lecture seule. |
+| Export puis suppression après 2 semaines | **À clarifier** : voir la question A. |
