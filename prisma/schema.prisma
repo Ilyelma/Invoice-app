@@ -15,7 +15,7 @@ generator client {
 datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL") // connexion directe (non mutualisée) pour les migrations, requise par Neon
+  directUrl = env("DATABASE_URL_UNPOOLED") // connexion directe (sans -pooler) pour les migrations ; nom fourni par `neon env pull`
 }
 
 // ── Utilisateurs et sessions ────────────────────────────────────────────────

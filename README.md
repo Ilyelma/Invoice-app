@@ -84,10 +84,12 @@ Tout se fait depuis le navigateur, sans rien installer. Le fichier `netlify.toml
 
 1. **Base de données** : créer un compte et un projet gratuit sur [Neon](https://neon.tech) (0,5 Go, région Europe). Dans « Connect », copier deux URL :
    - l'URL **avec** `-pooler` dans le nom d'hôte, pour `DATABASE_URL` ;
-   - l'URL **sans** `-pooler` (décocher « Connection pooling »), pour `DIRECT_URL`.
+   - l'URL **sans** `-pooler` (décocher « Connection pooling »), pour `DATABASE_URL_UNPOOLED`.
+
+   Avec le CLI Neon, `neon deploy` (ou `neon env pull`) écrit directement ces deux variables dans `.env`. Le projet est déjà lié (`neon.ts`, dossier `.neon`).
 2. **Site** : sur [Netlify](https://app.netlify.com), « Add new site » → « Import an existing project » → GitHub → ce dépôt, en choisissant la branche à publier.
 3. **Variables** : dans « Site configuration » → « Environment variables », ajouter :
-   - `DATABASE_URL` et `DIRECT_URL` (les deux URL Neon) ;
+   - `DATABASE_URL` et `DATABASE_URL_UNPOOLED` (les deux URL Neon) ;
    - `SEED_ADMIN_PASSWORD` : le mot de passe du compte `admin` créé au premier déploiement (8 caractères minimum).
 4. **Déployer** (« Deploys » → « Trigger deploy »), puis se connecter avec `admin` et ce mot de passe.
 
@@ -95,7 +97,7 @@ Chaque nouveau commit sur la branche publiée redéploie le site et applique les
 
 > L'offre gratuite de Netlify accepte l'usage commercial (celle de Vercel, non). Les fonctions gratuites sont limitées à une dizaine de secondes : c'est pourquoi un ZIP de PDF est limité à 150 factures.
 >
-> **Non vérifié** (documentation inaccessible pendant le développement) : si la connexion à Neon échoue au premier déploiement avec une erreur de « prepared statement », ajouter `?pgbouncer=true` à la fin de `DATABASE_URL` (ou `&pgbouncer=true` si l'URL contient déjà un `?`).
+> Les migrations passent par l'URL directe (`DATABASE_URL_UNPOOLED`) : sur l'URL mutualisée, Prisma Migrate échoue avec « prepared statement already exists ». L'application, elle, utilise l'URL mutualisée.
 
 ### Hors Netlify (installation sur un ordinateur)
 
