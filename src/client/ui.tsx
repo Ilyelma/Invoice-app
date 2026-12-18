@@ -9,7 +9,7 @@ export const Money = ({ cents, label }: { cents: number; label?: string }) => (
 
 export const frDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { timeZone: "UTC" });
 export const frDateTime = (iso: string) => new Date(iso).toLocaleString("fr-FR");
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => new Date().toLocaleDateString("sv-SE"); // date locale (AAAA-MM-JJ), pas UTC
 
 export function ErrorBox({ error }: { error: string }) {
   return error ? <div className="alert alert-error" role="alert">{error}</div> : null;

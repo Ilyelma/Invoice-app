@@ -84,6 +84,7 @@ function CompanySettings() {
           <label>Préfixe des numéros<input value={f.numberPrefix ?? ""} onChange={(e) => set({ numberPrefix: e.target.value })} placeholder="ex. FA-" /></label>
           <label>Séparateur<input value={f.numberSeparator ?? ""} onChange={(e) => set({ numberSeparator: e.target.value })} maxLength={3} /></label>
           <label>Chiffres du compteur<input type="number" min={1} max={10} value={f.seqDigits ?? 5} onChange={(e) => set({ seqDigits: +e.target.value })} /></label>
+          <div className="wide alert alert-warn small">Changer le préfixe, le séparateur ou le nombre de chiffres en cours d'année : les numéros déjà émis ne suivent plus le format, ils ne sont plus reconnus et tous les numéros précédents apparaissent « libres ». À faire de préférence au 1er janvier.</div>
           <div className="small muted" style={{ alignSelf: "end" }}>Aperçu : <strong>{formatInvoiceNumber({ numberPrefix: f.numberPrefix ?? "", numberSeparator: f.numberSeparator ?? "", seqDigits: f.seqDigits || 1 }, new Date().getFullYear(), 1)}</strong> (compteur remis à 1 chaque année)</div>
         </div>
       </fieldset>

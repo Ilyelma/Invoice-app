@@ -82,7 +82,9 @@ Les tests utilisent la base `facturation_test`, ou celle donnée par `TEST_DATAB
 
 1. **Base de données** : créer un projet gratuit sur [Neon](https://neon.tech) (0,5 Go). Il fournit deux URL : celle avec `-pooler` va dans `DATABASE_URL`, celle sans `-pooler` va dans `DIRECT_URL`.
 2. **Hébergement** : importer le dépôt GitHub sur Netlify ou Vercel. Déclarer les variables `DATABASE_URL` et `DIRECT_URL`. La commande de build `npm run build` suffit.
-   > L'offre gratuite de Vercel (Hobby) est réservée à un usage non commercial. Netlify et Cloudflare acceptent l'usage commercial dans leur offre gratuite.
+   > L'offre gratuite de Vercel (Hobby) est réservée à un usage non commercial ; celle de Netlify accepte l'usage commercial. Cloudflare ne convient pas (l'application lit des polices sur le disque et utilise le moteur natif de Prisma).
+   >
+   > **Non vérifié à ce jour** (documentation inaccessible lors du développement) : Netlify peut demander d'ajouter une cible au moteur Prisma (`binaryTargets` dans `prisma/schema.prisma`), et Neon peut demander `?pgbouncer=true` sur l'URL mutualisée selon la version de Prisma. Suivre les guides « Deploy to Netlify » de Prisma et « Prisma » de Neon au premier déploiement.
 3. **Première mise en place**, depuis votre ordinateur avec les URL Neon dans `.env` :
 
    ```bash
@@ -98,7 +100,7 @@ Les tests utilisent la base `facturation_test`, ou celle donnée par `TEST_DATAB
 ## Sauvegarde
 
 - **Base complète** : Paramètres → Sauvegarde de la base. Le fichier JSON contient tout : entreprises, utilisateurs, clients, produits, factures, historique, pointage et journal d'audit. La restauration remplace toutes les données. Elle n'accepte qu'une sauvegarde de la même version de base.
-- **Factures** : Archive → choisir la période → « ZIP des PDF » et « Export CSV ». Les PDF ne sont pas stockés : ils sont régénérés à la demande à partir des données figées de chaque facture, et sont identiques à chaque téléchargement.
+- **Factures** : Archive → choisir la période → « ZIP des PDF » (150 factures maximum par export, environ 7 s ; un export hebdomadaire reste largement en dessous) et « Export CSV ». Les PDF ne sont pas stockés : ils sont régénérés à la demande à partir des données figées de chaque facture, et sont identiques à chaque téléchargement.
 
 ## Raccourcis clavier (saisie de facture)
 

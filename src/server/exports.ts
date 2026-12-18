@@ -40,7 +40,8 @@ export async function invoicesCsv(raw: unknown) {
   return "\uFEFF" + lines.map((l) => l.map(esc).join(";")).join("\r\n");
 }
 
-const ZIP_MAX = 300;
+// ~45 ms par PDF mesurés : 150 factures ≈ 7 s, sous la limite courte (~10 s) des fonctions gratuites.
+const ZIP_MAX = 150;
 
 export async function invoicesZip(raw: unknown) {
   const rows = await archiveQuery(raw);
