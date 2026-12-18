@@ -12,7 +12,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     throw new Error("Session expirée.");
   }
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : null;
-  if (!res.ok) throw new Error(data?.error ?? "Erreur réseau.");
+  if (!res.ok) throw new Error(data?.error ?? `Erreur du serveur (${res.status}). Réessayez dans un instant.`);
   return data as T;
 }
 
