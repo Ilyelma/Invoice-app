@@ -10,7 +10,7 @@ beforeEach(async () => { ctx = await resetDb(); });
 const base = () => ({ companyId: ctx.company.id, clientId: ctx.client.id, issueDate: "2026-03-10" });
 const grueLine = (q = 2000) => ({ productId: ctx.grue.id, quantityMilli: q });
 // En modification, l'interface renvoie toutes les valeurs figées de la ligne.
-const frozenGrue = (q = 2000, more = {}) => ({ productId: ctx.grue.id, reference: "P1", designation: "Grue", unit: "jour", unitPriceHtCents: 100_000, vatRateBp: 2000, quantityMilli: q, ...more });
+const frozenGrue = (q = 2000, more = {}) => ({ productId: ctx.grue.id, reference: "P1", designation: "Grue", unit: "jour", unitPriceTtcCents: 120_000, vatRateBp: 2000, quantityMilli: q, ...more });
 
 describe("création", () => {
   it("calcule les totaux et attribue le premier numéro", async () => {
@@ -27,12 +27,12 @@ describe("création", () => {
   });
 
   it("accepte une ligne libre sans produit", async () => {
-    const inv = await createInvoice({ ...base(), lines: [{ designation: "Prestation", unit: "forfait", quantityMilli: 1000, unitPriceHtCents: 12_345, vatRateBp: 2000 }] }, actor);
+    const inv = await createInvoice({ ...base(), lines: [{ designation: "Prestation", unit: "forfait", quantityMilli: 1000, unitPriceTtcCents: 14_814, vatRateBp: 2000 }] }, actor);
     expect(inv.totalHtCents).toBe(12_345n);
   });
 
   it("refuse un taux absent des paramètres", async () => {
-    await expect(createInvoice({ ...base(), lines: [{ designation: "X", quantityMilli: 1000, unitPriceHtCents: 1, vatRateBp: 1400 }] }, actor))
+    await expect(createInvoice({ ...base(), lines: [{ designation: "X", quantityMilli: 1000, unitPriceTtcCents: 1, vatRateBp: 1400 }] }, actor))
       .rejects.toThrow(/n'existe pas/);
   });
 });
@@ -42,7 +42,7 @@ describe("snapshot des prix, du client et de l'entreprise", () => {
     const inv = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
     const before = await getInvoice(inv.id);
 
-    await prisma.product.update({ where: { id: ctx.grue.id }, data: { designation: "Grue XXL", unitPriceHtCents: 999_999, vatRateBp: 1000, unit: "h" } });
+    await prisma.product.update({ where: { id: ctx.grue.id }, data: { designation: "Grue XXL", unitPriceTtcCents: 999_999, vatRateBp: 1000, unit: "h" } });
     await prisma.client.update({ where: { id: ctx.client.id }, data: { name: "Nouveau nom", address: "Ailleurs" } });
     await prisma.company.update({ where: { id: ctx.company.id }, data: { legalName: "AUTRE SARL", address: "Nouvelle adresse" } });
     let after = await getInvoice(inv.id);
@@ -63,9 +63,9 @@ describe("snapshot des prix, du client et de l'entreprise", () => {
   it("modifier une facture n'affecte ni les autres factures ni le produit", async () => {
     const a = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
     const b = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
-    await updateInvoice(a.id, { ...base(), number: a.number, lines: [frozenGrue(2000, { designation: "Grue modifiée", unitPriceHtCents: 1 })] }, actor);
+    await updateInvoice(a.id, { ...base(), number: a.number, lines: [frozenGrue(2000, { designation: "Grue modifiée", unitPriceTtcCents: 1 })] }, actor);
     expect((await getInvoice(b.id)).lines[0]).toMatchObject({ designation: "Grue", unitPriceHtCents: 100_000 });
-    expect(await prisma.product.findUnique({ where: { id: ctx.grue.id } })).toMatchObject({ designation: "Grue", unitPriceHtCents: 100_000 });
+    expect(await prisma.product.findUnique({ where: { id: ctx.grue.id } })).toMatchObject({ designation: "Grue", unitPriceTtcCents: 120_000 });
   });
 });
 
@@ -85,7 +85,7 @@ describe("modification tracée", () => {
 
   it("modifier la quantité d'une ancienne facture garde l'ancien prix, même si le produit a changé ou disparu", async () => {
     const inv = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
-    await prisma.product.update({ where: { id: ctx.grue.id }, data: { unitPriceHtCents: 777_777, designation: "Grue 2027" } });
+    await prisma.product.update({ where: { id: ctx.grue.id }, data: { unitPriceTtcCents: 777_777, designation: "Grue 2027" } });
     const up = await updateInvoice(inv.id, { ...base(), number: inv.number, lines: [frozenGrue(5000)] }, actor);
     expect(up.totalHtCents).toBe(500_000n);
     expect((await getInvoice(inv.id)).lines[0]).toMatchObject({ designation: "Grue", unitPriceHtCents: 100_000 });

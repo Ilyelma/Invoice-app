@@ -77,14 +77,14 @@ async function main() {
     });
   }
 
-  // ── Produits (partagés, stock illimité) ──
+  // ── Produits (partagés, stock illimité) : prix de référence TTC ──
   const products = [
-    { reference: "P0001", designation: "Location chargeuse sur pneus", unit: "jour", unitPriceHtCents: 1_343_750, vatRateBp: 2000, category: "Engins de chantier" },
-    { reference: "P0002", designation: "Location camion benne", unit: "jour", unitPriceHtCents: 515_000, vatRateBp: 2000, category: "Transport" },
-    { reference: "P0003", designation: "Location grue mobile 100 t", unit: "jour", unitPriceHtCents: 17_166_667, vatRateBp: 2000, category: "Levage" },
-    { reference: "P0004", designation: "Location groupe électrogène", unit: "jour", unitPriceHtCents: 1_550_000, vatRateBp: 2000, category: "Équipements" },
-    { reference: "P0005", designation: "Main d'œuvre", unit: "h", unitPriceHtCents: 15_000, vatRateBp: 2000, category: "Main d'œuvre" },
-    { reference: "P0006", designation: "Transport de matériaux", unit: "voyage", unitPriceHtCents: 120_000, vatRateBp: 1000, category: "Transport" },
+    { reference: "P0001", designation: "Location chargeuse sur pneus", unit: "jour", unitPriceTtcCents: 1_612_500, vatRateBp: 2000, category: "Engins de chantier" },
+    { reference: "P0002", designation: "Location camion benne", unit: "jour", unitPriceTtcCents: 618_000, vatRateBp: 2000, category: "Transport" },
+    { reference: "P0003", designation: "Location grue mobile 100 t", unit: "jour", unitPriceTtcCents: 20_600_000, vatRateBp: 2000, category: "Levage" },
+    { reference: "P0004", designation: "Location groupe électrogène", unit: "jour", unitPriceTtcCents: 1_860_000, vatRateBp: 2000, category: "Équipements" },
+    { reference: "P0005", designation: "Main d'œuvre", unit: "h", unitPriceTtcCents: 18_000, vatRateBp: 2000, category: "Main d'œuvre" },
+    { reference: "P0006", designation: "Transport de matériaux", unit: "voyage", unitPriceTtcCents: 132_000, vatRateBp: 1000, category: "Transport" },
   ];
   const names = [...new Set(products.map((p) => p.category))];
   for (const [i, name] of names.entries()) await prisma.category.create({ data: { name, position: i + 1 } });

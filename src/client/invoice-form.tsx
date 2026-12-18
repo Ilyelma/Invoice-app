@@ -9,10 +9,10 @@ import { Combo } from "./combo";
 import { ClientModal } from "./client-form";
 import { ErrorBox, Money, today, useAction } from "./ui";
 import { PAYMENT_METHODS, STATUS_LABEL, type Client, type Invoice, type Product, type Status } from "./types";
-import { formatCents, formatQuantity, formatRate, invoiceTotals, lineHtCents, parseCents, parseQuantityMilli, ttcCents } from "@/lib/money";
+import { formatCents, formatQuantity, formatRate, htFromTtc, invoiceTotals, lineTtcCents, parseCents, parseQuantityMilli } from "@/lib/money";
 import { CategoryGrid } from "./category-grid";
 
-type LineDraft = { key: number; productId: string | null; reference: string; designation: string; unit: string; qty: string; price: string; vatRateBp: number };
+type LineDraft = { key: number; productId: string | null; reference: string; designation: string; unit: string; qty: string; price: string /* PU TTC saisi */; vatRateBp: number };
 type Numbering = { suggestion: string; free: string[]; startValue: number; lastValue: number };
 
 let keySeq = 0;
@@ -35,7 +35,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [lines, setLines] = useState<LineDraft[]>(() => (invoice?.lines ?? []).map((l) => ({
     key: ++keySeq, productId: l.productId, reference: l.reference, designation: l.designation, unit: l.unit,
-    qty: formatQuantity(l.quantityMilli), price: plain(l.unitPriceHtCents), vatRateBp: l.vatRateBp,
+    qty: formatQuantity(l.quantityMilli), price: plain(l.unitPriceTtcCents), vatRateBp: l.vatRateBp,
   })));
   const [numbering, setNumbering] = useState<Numbering | null>(null);
   const [taken, setTaken] = useState(false);
@@ -64,10 +64,10 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
   }, [number, company.id, invoice?.id]);
 
   // Lignes analysées + totaux en direct (entiers uniquement)
-  const parsed = useMemo(() => lines.map((l) => ({ ...l, quantityMilli: parseQuantityMilli(l.qty), unitPriceHtCents: parseCents(l.price) })), [lines]);
+  const parsed = useMemo(() => lines.map((l) => ({ ...l, quantityMilli: parseQuantityMilli(l.qty), unitPriceTtcCents: parseCents(l.price) })), [lines]);
   const rates = [...new Set(lines.map((l) => l.vatRateBp))];
-  const invalidLine = parsed.findIndex((l) => (!l.designation.trim() && !l.reference.trim()) || !l.quantityMilli || l.unitPriceHtCents === null);
-  const valid = parsed.filter((l) => l.quantityMilli && l.unitPriceHtCents !== null) as (LineDraft & { quantityMilli: number; unitPriceHtCents: number })[];
+  const invalidLine = parsed.findIndex((l) => (!l.designation.trim() && !l.reference.trim()) || !l.quantityMilli || l.unitPriceTtcCents === null);
+  const valid = parsed.filter((l) => l.quantityMilli && l.unitPriceTtcCents !== null) as (LineDraft & { quantityMilli: number; unitPriceTtcCents: number })[];
   const totals = invoiceTotals(valid, rates.length === 1 ? rates[0] : 0);
 
   const problems = [
@@ -75,13 +75,13 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
     !number.trim() && "Le numéro est obligatoire.",
     taken && `Le numéro ${number} est déjà attribué dans ${company.name}.`,
     !lines.length && "Ajoutez au moins une ligne.",
-    invalidLine >= 0 && `Ligne ${invalidLine + 1} : référence ou désignation, quantité (> 0) et prix HT valides sont obligatoires.`,
+    invalidLine >= 0 && `Ligne ${invalidLine + 1} : référence ou désignation, quantité (> 0) et prix TTC valides sont obligatoires.`,
     rates.length > 1 && `Une facture ne peut avoir qu'un seul taux de TVA (ici : ${rates.map(formatRate).join(" et ")}).`,
   ].filter(Boolean) as string[];
 
   const addProduct = (p: Product) => setLines((ls) => [...ls, {
     key: ++keySeq, productId: p.id, reference: p.reference, designation: p.designation, unit: p.unit,
-    qty: "1", price: plain(p.unitPriceHtCents), vatRateBp: p.vatRateBp,
+    qty: "1", price: plain(p.unitPriceTtcCents), vatRateBp: p.vatRateBp,
   }]);
   const addFreeLine = () => {
     setLines((ls) => [...ls, { key: ++keySeq, productId: null, reference: "", designation: "", unit: "", qty: "1", price: "", vatRateBp: ls[0]?.vatRateBp ?? defaultRate }]);
@@ -95,7 +95,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
     const body = {
       companyId: company.id, clientId, issueDate, number: number.trim(), status, paymentMethod, notes,
       lines: valid.map((l) => ({ productId: l.productId, reference: l.reference, designation: l.designation, unit: l.unit,
-        quantityMilli: l.quantityMilli, unitPriceHtCents: l.unitPriceHtCents, vatRateBp: l.vatRateBp })),
+        quantityMilli: l.quantityMilli, unitPriceTtcCents: l.unitPriceTtcCents, vatRateBp: l.vatRateBp })),
     };
     const saved = await api<Invoice>(editing ? `/invoices/${invoice!.id}` : "/invoices", { method: editing ? "PUT" : "POST", body });
     router.push(`/factures/${saved.id}`);
@@ -171,7 +171,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
           <div style={{ flex: 1, minWidth: 240 }}>
             <Combo<Product> ariaLabel="Ajouter un produit" inputRef={productInput} clearOnPick placeholder="Ajouter un produit : tapez sa référence ou sa désignation… (Ctrl+K)"
               search={(q) => api<Product[]>("/products" + qs({ q }))}
-              render={(p) => <><span>{p.reference}{p.designation && " · " + p.designation}</span><span className="muted small num"><strong>{formatCents(ttcCents(p.unitPriceHtCents, p.vatRateBp))} TTC</strong> · {formatCents(p.unitPriceHtCents)} HT · {formatRate(p.vatRateBp)}</span></>}
+              render={(p) => <><span>{p.reference}{p.designation && " · " + p.designation}</span><span className="muted small num"><strong>{formatCents(p.unitPriceTtcCents)} TTC</strong> · {formatCents(htFromTtc(p.unitPriceTtcCents, p.vatRateBp))} HT · {formatRate(p.vatRateBp)}</span></>}
               onPick={addProduct} />
           </div>
           <button type="button" className="btn-secondary" onClick={addFreeLine}>+ Ligne libre <kbd>Alt</kbd>+<kbd>N</kbd></button>
@@ -179,7 +179,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
         </div>
         <div className="table-wrap">
           <table className="lines-table">
-            <thead><tr><th style={{ width: 90 }}>Réf.</th><th>Désignation</th><th style={{ width: 80 }}>Qté</th><th style={{ width: 80 }}>Unité</th><th style={{ width: 110 }}>PU HT</th><th style={{ width: 90 }}>TVA</th><th className="right" style={{ width: 110 }}>PU TTC</th><th className="right" style={{ width: 120 }}>Total TTC</th><th style={{ width: 90 }} /></tr></thead>
+            <thead><tr><th style={{ width: 90 }}>Réf.</th><th>Désignation</th><th style={{ width: 80 }}>Qté</th><th style={{ width: 80 }}>Unité</th><th style={{ width: 120 }}>PU TTC</th><th style={{ width: 90 }}>TVA</th><th className="right" style={{ width: 110 }}>PU HT</th><th className="right" style={{ width: 120 }}>Total TTC</th><th style={{ width: 90 }} /></tr></thead>
             <tbody>
               {parsed.map((l, i) => (
                 <tr key={l.key}>
@@ -187,14 +187,14 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
                   <td><input className="designation" value={l.designation} onChange={(e) => setLine(l.key, { designation: e.target.value })} aria-label="Désignation" aria-invalid={!l.designation.trim()} /></td>
                   <td><input inputMode="decimal" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} aria-label="Quantité" aria-invalid={!l.quantityMilli} /></td>
                   <td><input value={l.unit} onChange={(e) => setLine(l.key, { unit: e.target.value })} aria-label="Unité" /></td>
-                  <td><input inputMode="decimal" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} aria-label="Prix unitaire HT" aria-invalid={l.unitPriceHtCents === null} /></td>
+                  <td><input inputMode="decimal" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} aria-label="Prix unitaire TTC" aria-invalid={l.unitPriceTtcCents === null} /></td>
                   <td>
                     <select value={l.vatRateBp} onChange={(e) => setLine(l.key, { vatRateBp: +e.target.value })} aria-label="TVA">
                       {activeRates.map((t) => <option key={t.id} value={t.rateBp}>{formatRate(t.rateBp)}</option>)}
                     </select>
                   </td>
-                  <td className="right">{l.unitPriceHtCents !== null ? <Money cents={Number(ttcCents(l.unitPriceHtCents, l.vatRateBp))} /> : "—"}</td>
-                  <td className="right"><strong>{l.quantityMilli && l.unitPriceHtCents !== null ? <Money cents={Number(ttcCents(lineHtCents(l.quantityMilli, l.unitPriceHtCents), l.vatRateBp))} /> : "—"}</strong></td>
+                  <td className="right muted">{l.unitPriceTtcCents !== null ? <Money cents={Number(htFromTtc(l.unitPriceTtcCents, l.vatRateBp))} /> : "—"}</td>
+                  <td className="right"><strong>{l.quantityMilli && l.unitPriceTtcCents !== null ? <Money cents={Number(lineTtcCents(l.quantityMilli, l.unitPriceTtcCents))} /> : "—"}</strong></td>
                   <td className="right" style={{ whiteSpace: "nowrap" }}>
                     <button type="button" className="btn-ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Monter">↑</button>
                     <button type="button" className="btn-ghost" disabled={i === lines.length - 1} onClick={() => move(i, 1)} aria-label="Descendre">↓</button>
@@ -206,7 +206,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
             </tbody>
           </table>
         </div>
-        <p className="muted small" style={{ margin: "6px 0 0" }}>La facture imprimée reste en HT. Les TTC par ligne sont indicatifs : la TVA est calculée une fois sur le total HT, d'où un écart possible d'un centime.</p>
+        <p className="muted small" style={{ margin: "6px 0 0" }}>Le prix saisi est le TTC : le total TTC est exactement la somme des lignes, le HT et la TVA en sont déduits. La facture imprimée reste présentée en HT.</p>
         {rates.length > 1 && <div className="alert alert-warn">Une facture ne peut avoir qu'un seul taux de TVA (ici : {rates.map(formatRate).join(" et ")}).</div>}
 
         <div className="row" style={{ alignItems: "flex-start", marginTop: 16 }}>
@@ -240,7 +240,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
                 if (!c.qty) { if (idx >= 0) next = next.filter((_, j) => j !== idx); }
                 else if (idx >= 0) next[idx] = { ...next[idx], qty: c.qty }; // ligne existante : seule la quantité change (prix figé)
                 else next.push({ key: ++keySeq, productId: c.product.id, reference: c.product.reference, designation: c.product.designation,
-                  unit: c.product.unit, qty: c.qty, price: plain(c.product.unitPriceHtCents), vatRateBp: c.product.vatRateBp });
+                  unit: c.product.unit, qty: c.qty, price: plain(c.product.unitPriceTtcCents), vatRateBp: c.product.vatRateBp });
               }
               return next;
             });

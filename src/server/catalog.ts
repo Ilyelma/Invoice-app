@@ -57,7 +57,7 @@ export const productSchema = z.object({
   reference: required("La référence", 50),
   designation: text(500).default(""), // facultative : la référence suffit
   unit: text(20).default("u"),
-  unitPriceHtCents: cents,
+  unitPriceTtcCents: cents, // prix de référence TTC
   vatRateBp: rateBp,
   categoryId: z.string().nullish().transform((v) => v || null),
   archived: z.boolean().default(false),
@@ -93,7 +93,7 @@ export async function deleteProduct(id: string, actor: Actor) {
   if (!p) throw new AppError("Produit introuvable.", 404);
   await prisma.$transaction([
     prisma.auditLog.create({ data: { action: "PRODUIT_SUPPRIME", entity: "Product", entityId: id, userId: actor.id, userName: actor.name,
-      data: { reference: p.reference, designation: p.designation, unitPriceHtCents: p.unitPriceHtCents } } }),
+      data: { reference: p.reference, designation: p.designation, unitPriceTtcCents: p.unitPriceTtcCents } } }),
     prisma.product.delete({ where: { id } }),
   ]);
 }

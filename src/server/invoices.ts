@@ -7,7 +7,7 @@ import { z } from "zod";
 import { prisma, type Tx } from "./db";
 import { AppError, isUniqueViolation } from "./errors";
 import { cents, isoDate, rateBp, text, toDate, fromDate } from "./validation";
-import { invoiceTotals, lineHtCents, formatCents, formatQuantity, formatRate } from "@/lib/money";
+import { invoiceTotals, htFromTtc, formatCents, formatQuantity, formatRate, type Totals } from "@/lib/money";
 import { formatInvoiceNumber, freeSeqs, parseInvoiceSeq, suggestSeq } from "@/lib/numbering";
 
 export type Actor = { id: string | null; name: string };
@@ -21,7 +21,7 @@ const lineSchema = z.object({
   unit: text(20).optional(),
   quantityMilli: z.number({ error: "Quantité invalide" }).int("Quantité invalide")
     .min(1, "La quantité doit être supérieure à 0").max(1_000_000_000, "Quantité trop élevée"),
-  unitPriceHtCents: cents.optional(),
+  unitPriceTtcCents: cents.optional(), // prix de référence (le HT s'en déduit)
   vatRateBp: rateBp.optional(),
 });
 
@@ -54,14 +54,14 @@ async function clientSnapshot(tx: Tx, clientId: string) {
 
 type ResolvedLine = {
   position: number; productId: string | null; reference: string; designation: string; unit: string;
-  quantityMilli: number; unitPriceHtCents: number; vatRateBp: number; totalHtCents: bigint;
+  quantityMilli: number; unitPriceTtcCents: number; unitPriceHtCents: number; vatRateBp: number; totalTtcCents: bigint; totalHtCents: bigint;
 };
 
 /**
  * Complète chaque ligne avec les valeurs du produit (copie), puis vérifie la TVA unique.
  * `frozen` (modification) : aucune valeur n'est reprise du produit actuel, la ligne doit tout fournir.
  */
-async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[], frozen = false): Promise<{ lines: ResolvedLine[]; vatRateBp: number }> {
+async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[], frozen = false): Promise<{ lines: ResolvedLine[]; vatRateBp: number; totals: Totals }> {
   const ids = [...new Set(lines.map((l) => l.productId).filter((x): x is string => !!x))];
   const products = new Map((await tx.product.findMany({ where: { id: { in: ids } } })).map((p) => [p.id, p]));
   const resolved = lines.map((l, i) => {
@@ -70,10 +70,10 @@ async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[], frozen 
     const src = frozen ? undefined : p;
     const designation = l.designation || src?.designation || "";
     const reference = l.reference ?? src?.reference ?? "";
-    const unitPriceHtCents = l.unitPriceHtCents ?? src?.unitPriceHtCents;
+    const unitPriceTtcCents = l.unitPriceTtcCents ?? src?.unitPriceTtcCents;
     const vatRateBp = l.vatRateBp ?? src?.vatRateBp;
     if (!designation && !reference) throw new AppError(`Ligne ${i + 1} : une référence ou une désignation est obligatoire.`);
-    if (unitPriceHtCents === undefined) throw new AppError(`Ligne ${i + 1} : le prix unitaire HT est obligatoire.`);
+    if (unitPriceTtcCents === undefined) throw new AppError(`Ligne ${i + 1} : le prix unitaire TTC est obligatoire.`);
     if (vatRateBp === undefined) throw new AppError(`Ligne ${i + 1} : le taux de TVA est obligatoire.`);
     return {
       position: i + 1,
@@ -82,9 +82,11 @@ async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[], frozen 
       designation,
       unit: l.unit ?? src?.unit ?? "",
       quantityMilli: l.quantityMilli,
-      unitPriceHtCents,
+      unitPriceTtcCents,
+      unitPriceHtCents: Number(htFromTtc(unitPriceTtcCents, vatRateBp)),
       vatRateBp,
-      totalHtCents: lineHtCents(l.quantityMilli, unitPriceHtCents),
+      totalTtcCents: 0n,
+      totalHtCents: 0n,
     };
   });
   const rates = [...new Set(resolved.map((l) => l.vatRateBp))];
@@ -92,7 +94,9 @@ async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[], frozen 
     throw new AppError(`Une facture ne peut avoir qu'un seul taux de TVA (ici : ${rates.map(formatRate).join(" et ")}).`);
   const known = await tx.taxRate.findUnique({ where: { rateBp: rates[0] } });
   if (!known) throw new AppError(`Le taux de TVA ${formatRate(rates[0])} n'existe pas dans les paramètres.`);
-  return { lines: resolved, vatRateBp: rates[0] };
+  const totals = invoiceTotals(resolved, rates[0]);
+  resolved.forEach((l, i) => Object.assign(l, totals.lines[i]));
+  return { lines: resolved, vatRateBp: rates[0], totals };
 }
 
 // ── Numérotation ────────────────────────────────────────────────────────────
@@ -168,8 +172,7 @@ export async function createInvoice(raw: InvoiceInput, actor: Actor) {
           number = formatInvoiceNumber(company, year, suggestSeq(s.startValue, s.lastValue, s.used));
         }
         const seq = parseInvoiceSeq(company, year, number);
-        const { lines, vatRateBp } = await resolveLines(tx, input.lines);
-        const totals = invoiceTotals(lines, vatRateBp);
+        const { lines, vatRateBp, totals } = await resolveLines(tx, input.lines);
         const client = await clientSnapshot(tx, input.clientId);
 
         const invoice = await tx.invoice.create({
@@ -202,8 +205,8 @@ export async function createInvoice(raw: InvoiceInput, actor: Actor) {
 
 const STATUS_LABEL: Record<InvoiceStatus, string> = { NON_PAYEE: "Non payée", PAYEE: "Payée" };
 
-const linesText = (ls: { reference: string; designation: string; quantityMilli: number; unit: string; unitPriceHtCents: number; vatRateBp: number }[]) =>
-  ls.map((l) => `${l.designation || l.reference || "—"} — ${formatQuantity(l.quantityMilli)} ${l.unit} × ${formatCents(l.unitPriceHtCents)} HT, TVA ${formatRate(l.vatRateBp)}`.replace(/\s+/g, " ")).join("\n");
+const linesText = (ls: { reference: string; designation: string; quantityMilli: number; unit: string; unitPriceTtcCents: number; vatRateBp: number }[]) =>
+  ls.map((l) => `${l.designation || l.reference || "—"} — ${formatQuantity(l.quantityMilli)} ${l.unit} × ${formatCents(l.unitPriceTtcCents)} TTC, TVA ${formatRate(l.vatRateBp)}`.replace(/\s+/g, " ")).join("\n");
 
 export async function updateInvoice(id: string, raw: InvoiceInput, actor: Actor) {
   const input = invoiceInputSchema.parse(raw);
@@ -216,8 +219,7 @@ export async function updateInvoice(id: string, raw: InvoiceInput, actor: Actor)
       const company = old.company;
       const year = toDate(input.issueDate).getUTCFullYear();
       const seq = parseInvoiceSeq(company, year, input.number!);
-      const { lines, vatRateBp } = await resolveLines(tx, input.lines, true);
-      const totals = invoiceTotals(lines, vatRateBp);
+      const { lines, vatRateBp, totals } = await resolveLines(tx, input.lines, true);
       // Même client : on garde la copie d'origine. Nouveau client : nouvelle copie.
       const keepClient = !input.clientId || input.clientId === old.clientId;
       const client = keepClient ? (old.clientSnapshot as { name: string }) : await clientSnapshot(tx, input.clientId);

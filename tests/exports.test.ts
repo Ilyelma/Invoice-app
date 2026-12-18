@@ -22,7 +22,7 @@ describe("exports", () => {
     expect(a.name).toBe("Facture_2026_00001.pdf");
     expect(a.data.subarray(0, 4).toString()).toBe("%PDF");
     // Le produit, le client et l'entreprise changent : le PDF régénéré est identique octet pour octet.
-    await prisma.product.update({ where: { id: ctx.grue.id }, data: { unitPriceHtCents: 1, designation: "Autre" } });
+    await prisma.product.update({ where: { id: ctx.grue.id }, data: { unitPriceTtcCents: 1, designation: "Autre" } });
     await prisma.client.update({ where: { id: ctx.client.id }, data: { name: "Autre client" } });
     await prisma.company.update({ where: { id: ctx.company.id }, data: { address: "Ailleurs" } });
     expect((await invoicePdf(inv.id)).data.equals(a.data)).toBe(true);

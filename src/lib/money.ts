@@ -9,18 +9,41 @@ export function roundDiv(n: bigint, d: bigint): bigint {
   return q;
 }
 
-/** Total HT d'une ligne en centimes = quantité × prix unitaire, arrondi au centime. */
-export function lineHtCents(quantityMilli: number, unitPriceHtCents: number): bigint {
-  return roundDiv(BigInt(quantityMilli) * BigInt(unitPriceHtCents), 1000n);
+/** Le prix de référence est le TTC (saisi et enregistré) ; le HT et la TVA s'en déduisent. */
+
+/** Total TTC d'une ligne = quantité × prix unitaire TTC, arrondi au centime. */
+export function lineTtcCents(quantityMilli: number, unitPriceTtcCents: number): bigint {
+  return roundDiv(BigInt(quantityMilli) * BigInt(unitPriceTtcCents), 1000n);
 }
 
-export type Totals = { htCents: bigint; vatCents: bigint; ttcCents: bigint };
+/** HT contenu dans un montant TTC, arrondi au centime. */
+export function htFromTtc(ttcCents: bigint | number, rateBp: number): bigint {
+  return roundDiv(BigInt(ttcCents) * 10000n, BigInt(10000 + rateBp));
+}
 
-/** Totaux d'une facture : la TVA est calculée une seule fois sur le total HT (un seul taux par facture). */
-export function invoiceTotals(lines: { quantityMilli: number; unitPriceHtCents: number }[], vatRateBp: number): Totals {
-  const htCents = lines.reduce((s, l) => s + lineHtCents(l.quantityMilli, l.unitPriceHtCents), 0n);
-  const vatCents = roundDiv(htCents * BigInt(vatRateBp), 10000n);
-  return { htCents, vatCents, ttcCents: htCents + vatCents };
+/** TTC d'un montant HT (conversion d'un prix HT importé, reprise des anciennes données). */
+export function ttcFromHt(htCents: bigint | number, rateBp: number): bigint {
+  const ht = BigInt(htCents);
+  return ht + roundDiv(ht * BigInt(rateBp), 10000n);
+}
+
+export type Totals = { htCents: bigint; vatCents: bigint; ttcCents: bigint; lines: { totalTtcCents: bigint; totalHtCents: bigint }[] };
+
+/**
+ * Totaux d'une facture (un seul taux) : TTC = somme des lignes TTC, HT = TTC / (1 + taux), TVA = TTC − HT.
+ * Le HT par ligne (imprimé sur le PDF) est réparti au plus fort reste pour que la somme des lignes = total HT.
+ */
+export function invoiceTotals(lines: { quantityMilli: number; unitPriceTtcCents: number }[], vatRateBp: number): Totals {
+  const ttcs = lines.map((l) => lineTtcCents(l.quantityMilli, l.unitPriceTtcCents));
+  const ttcCents = ttcs.reduce((s, x) => s + x, 0n);
+  const htCents = htFromTtc(ttcCents, vatRateBp);
+  const d = BigInt(10000 + vatRateBp);
+  const exact = ttcs.map((t) => t * 10000n); // HT exact de chaque ligne = exact / d
+  const ht = exact.map((e) => e / d);
+  let rest = htCents - ht.reduce((s, x) => s + x, 0n);
+  const order = exact.map((e, i) => ({ i, r: e % d })).sort((a, b) => (a.r === b.r ? a.i - b.i : a.r > b.r ? -1 : 1));
+  for (const { i } of order) { if (rest <= 0n) break; ht[i] += 1n; rest -= 1n; }
+  return { htCents, vatCents: ttcCents - htCents, ttcCents, lines: ttcs.map((t, i) => ({ totalTtcCents: t, totalHtCents: ht[i] })) };
 }
 
 /** 1234567 → "12 345,67" (espaces fines insécables comme séparateur de milliers). */
@@ -60,9 +83,3 @@ function parseScaled(input: string, decimals: number): number | null {
   const v = Number(m[1]) * 10 ** decimals + Number((m[2] || "").padEnd(decimals, "0"));
   return Number.isSafeInteger(v) ? v : null;
 }
-
-/** Prix TTC d'un montant HT pour un taux donné (affichage ; la facture calcule la TVA sur le total HT). */
-export const ttcCents = (htCents: number | bigint, rateBp: number) => {
-  const ht = BigInt(htCents);
-  return ht + roundDiv(ht * BigInt(rateBp), 10000n);
-};

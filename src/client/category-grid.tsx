@@ -5,7 +5,7 @@ import { api, qs } from "./api";
 import { useSession } from "./session";
 import { ErrorBox, Modal, Money } from "./ui";
 import type { Product } from "./types";
-import { formatRate, parseCents, parseQuantityMilli, ttcCents } from "@/lib/money";
+import { formatRate, parseCents, parseQuantityMilli } from "@/lib/money";
 
 type Existing = { productId: string | null; qty: string; price: string; vatRateBp: number };
 export type GridChange = { product: Product; qty: string };
@@ -68,14 +68,14 @@ export function CategoryGrid({ lines, invoiceRate, onClose, onApply }: {
             {products?.map((p) => {
               const had = existing.get(p.id);
               // Produit déjà sur la facture : on montre SON prix figé, pas le prix actuel du produit.
-              const ht = had ? parseCents(had.price) ?? p.unitPriceHtCents : p.unitPriceHtCents;
+              const ttc = had ? parseCents(had.price) ?? p.unitPriceTtcCents : p.unitPriceTtcCents;
               const vat = had ? had.vatRateBp : p.vatRateBp;
               const off = rate !== null && vat !== rate;
               const v = qty[p.id] ?? "";
               return (
                 <tr key={p.id} style={off ? { opacity: 0.45 } : undefined}>
                   <td>{p.reference}</td><td>{p.designation}</td><td>{p.unit}</td>
-                  <td className="right"><Money cents={Number(ttcCents(ht, vat))} />{had && <div className="small muted">prix de la facture</div>}</td>
+                  <td className="right"><Money cents={ttc} />{had && <div className="small muted">prix de la facture</div>}</td>
                   <td>{formatRate(vat)}</td>
                   <td><input inputMode="decimal" value={v} disabled={off} aria-label={`Quantité ${p.reference}`}
                     aria-invalid={!!v.trim() && v.trim() !== "0" && !parseQuantityMilli(v)}

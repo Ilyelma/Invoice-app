@@ -1,32 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { formatCents, formatRate, invoiceTotals, lineHtCents, parseCents, parseQuantityMilli, roundDiv } from "@/lib/money";
+import { formatCents, formatRate, htFromTtc, invoiceTotals, lineTtcCents, parseCents, parseQuantityMilli, roundDiv, ttcFromHt } from "@/lib/money";
 import { amountToWords, integerToWords } from "@/lib/words";
 import { formatInvoiceNumber, freeSeqs, parseInvoiceSeq, suggestSeq } from "@/lib/numbering";
 
-describe("calcul des totaux", () => {
+describe("calcul des totaux (prix de référence TTC)", () => {
   it("arrondit au demi supérieur", () => {
     expect(roundDiv(5n, 10n)).toBe(1n);
     expect(roundDiv(4n, 10n)).toBe(0n);
     expect(roundDiv(-5n, 10n)).toBe(-1n);
   });
-  it("ligne : quantité décimale × prix", () => {
-    expect(lineHtCents(1500, 10000)).toBe(15000n); // 1,5 × 100,00
-    expect(lineHtCents(333, 100)).toBe(33n); // 0,333 × 1,00 = 0,333 → 0,33
-    expect(lineHtCents(335, 100)).toBe(34n); // 0,335 → 0,34
+  it("ligne : quantité décimale × PU TTC", () => {
+    expect(lineTtcCents(1500, 10000)).toBe(15000n); // 1,5 × 100,00
+    expect(lineTtcCents(333, 100)).toBe(33n); // 0,333 → 0,33
+    expect(lineTtcCents(335, 100)).toBe(34n); // 0,335 → 0,34
+  });
+  it("3 × 1 000,00 TTC à 20 % donne exactement 3 000,00 TTC (pas 2 999,99)", () => {
+    const t = invoiceTotals([{ quantityMilli: 3000, unitPriceTtcCents: 100_000 }], 2000);
+    expect([t.ttcCents, t.htCents, t.vatCents]).toEqual([300_000n, 250_000n, 50_000n]);
+    expect(t.lines).toEqual([{ totalTtcCents: 300_000n, totalHtCents: 250_000n }]);
+  });
+  it("le HT des lignes est réparti pour que leur somme fasse le total HT", () => {
+    const t = invoiceTotals(Array(3).fill({ quantityMilli: 1000, unitPriceTtcCents: 100_000 }), 2000);
+    expect([t.ttcCents, t.htCents, t.vatCents]).toEqual([300_000n, 250_000n, 50_000n]);
+    expect(t.lines.map((l) => l.totalHtCents)).toEqual([83_334n, 83_333n, 83_333n]);
+    const u = invoiceTotals([{ quantityMilli: 1000, unitPriceTtcCents: 1 }, { quantityMilli: 1000, unitPriceTtcCents: 7 }, { quantityMilli: 2000, unitPriceTtcCents: 333 }], 1000);
+    expect(u.lines.reduce((s, l) => s + l.totalHtCents, 0n)).toBe(u.htCents);
+    expect(u.ttcCents).toBe(674n);
   });
   it("0,1 + 0,2 ne pose pas de problème de virgule flottante", () => {
-    const t = invoiceTotals([{ quantityMilli: 1000, unitPriceHtCents: 10 }, { quantityMilli: 1000, unitPriceHtCents: 20 }], 2000);
-    expect(t).toEqual({ htCents: 30n, vatCents: 6n, ttcCents: 36n });
+    const t = invoiceTotals([{ quantityMilli: 1000, unitPriceTtcCents: 10 }, { quantityMilli: 1000, unitPriceTtcCents: 20 }], 2000);
+    expect([t.ttcCents, t.htCents, t.vatCents]).toEqual([30n, 25n, 5n]);
   });
-  it("TVA calculée une fois sur le total HT", () => {
-    // 3 lignes à 0,33 : TVA par ligne = 0,07 × 3 = 0,21 ; sur le total 0,99 × 20 % = 0,198 → 0,20
-    const t = invoiceTotals(Array(3).fill({ quantityMilli: 1000, unitPriceHtCents: 33 }), 2000);
-    expect(t).toEqual({ htCents: 99n, vatCents: 20n, ttcCents: 119n });
+  it("conversions HT ↔ TTC", () => {
+    expect(htFromTtc(618_000, 2000)).toBe(515_000n);
+    expect(htFromTtc(100_000, 2000)).toBe(83_333n);
+    expect(ttcFromHt(515_000, 2000)).toBe(618_000n);
+    expect(ttcFromHt(83_333, 1000)).toBe(91_666n);
   });
   it("gros montants exacts", () => {
-    const t = invoiceTotals([{ quantityMilli: 30000, unitPriceHtCents: 17_166_667 }], 2000);
-    expect(t.htCents).toBe(515_000_010n);
-    expect(t.ttcCents).toBe(618_000_012n);
+    const t = invoiceTotals([{ quantityMilli: 30000, unitPriceTtcCents: 20_600_000 }], 2000);
+    expect([t.ttcCents, t.htCents, t.vatCents]).toEqual([618_000_000n, 515_000_000n, 103_000_000n]);
   });
   it("formatage et saisie", () => {
     expect(formatCents(123456789n)).toBe("1\u202f234\u202f567,89");

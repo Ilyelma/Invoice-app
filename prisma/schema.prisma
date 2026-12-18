@@ -2,6 +2,7 @@
 //
 // Conventions :
 //  - Montants en CENTIMES entiers (Int pour les prix unitaires, BigInt pour les totaux).
+//  - Le prix de référence est le TTC : total TTC = somme des lignes, HT = TTC / (1 + taux), TVA = TTC − HT.
 //  - Taux de TVA en POINTS DE BASE (2000 = 20,00 %).
 //  - Quantités en MILLIÈMES (1500 = 1,5).
 //  - Une facture ne lit jamais un produit, un client ou une entreprise « vivant » :
@@ -137,18 +138,18 @@ model Category {
 
 // Stock illimité : aucun champ de quantité disponible.
 model Product {
-  id               String        @id @default(cuid())
-  reference        String        @unique
-  designation      String        @default("") // peut être vide : la référence suffit alors
-  unit             String        @default("u")
-  unitPriceHtCents Int
-  vatRateBp        Int
-  categoryId       String?
-  category         Category?     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  archived         Boolean       @default(false) // archivé = masqué des sélections
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-  lines            InvoiceLine[]
+  id                String        @id @default(cuid())
+  reference         String        @unique
+  designation       String        @default("") // peut être vide : la référence suffit alors
+  unit              String        @default("u")
+  unitPriceTtcCents Int // prix de référence : TTC (le HT s'en déduit)
+  vatRateBp         Int
+  categoryId        String?
+  category          Category?     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  archived          Boolean       @default(false) // archivé = masqué des sélections
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  lines             InvoiceLine[]
 
   @@index([designation])
 }
@@ -213,13 +214,15 @@ model InvoiceLine {
   productId String?
   product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
-  reference        String @default("")
-  designation      String
-  unit             String @default("")
-  quantityMilli    Int
-  unitPriceHtCents Int
-  vatRateBp        Int
-  totalHtCents     BigInt // arrondi au centime (demi supérieur)
+  reference         String @default("")
+  designation       String
+  unit              String @default("")
+  quantityMilli     Int
+  unitPriceTtcCents Int // prix de référence, saisi
+  unitPriceHtCents  Int // déduit du TTC (affiché sur le PDF)
+  vatRateBp         Int
+  totalTtcCents     BigInt // quantité × PU TTC, arrondi au centime
+  totalHtCents      BigInt // part du total HT de la facture (somme des lignes = total HT)
 
   @@index([invoiceId, position])
 }

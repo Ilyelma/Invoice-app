@@ -13,7 +13,7 @@ export async function resetDb() {
   });
   const client = await prisma.client.create({ data: { code: "C1", name: "Client Un", city: "Rabat", taxIds: [{ label: "ICE", value: "999" }] } });
   const client2 = await prisma.client.create({ data: { code: "C2", name: "Client Deux" } });
-  const grue = await prisma.product.create({ data: { reference: "P1", designation: "Grue", unit: "jour", unitPriceHtCents: 100_000, vatRateBp: 2000 } });
-  const transport = await prisma.product.create({ data: { reference: "P2", designation: "Transport", unit: "voyage", unitPriceHtCents: 50_000, vatRateBp: 1000 } });
+  const grue = await prisma.product.create({ data: { reference: "P1", designation: "Grue", unit: "jour", unitPriceTtcCents: 120_000, vatRateBp: 2000 } });
+  const transport = await prisma.product.create({ data: { reference: "P2", designation: "Transport", unit: "voyage", unitPriceTtcCents: 55_000, vatRateBp: 1000 } });
   return { company, client, client2, grue, transport };
 }

@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { prisma } from "./db";
 import { AppError } from "./errors";
 import { productSchema } from "./catalog";
-import { roundDiv } from "@/lib/money";
+import { ttcFromHt } from "@/lib/money";
 
 type Field = "reference" | "designation" | "unit" | "ht" | "ttc" | "vat" | "category";
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -49,7 +49,7 @@ export type ImportReport = {
   columns: Record<string, string>; // intitulé → champ reconnu
   created: number; updated: number; categoriesCreated: string[];
   errors: { row: number; message: string }[];
-  preview: { row: number; reference: string; designation: string; unitPriceHtCents: number; vatRateBp: number; category: string; action: "création" | "mise à jour" }[];
+  preview: { row: number; reference: string; designation: string; unitPriceTtcCents: number; vatRateBp: number; category: string; action: "création" | "mise à jour" }[];
 };
 
 export async function importProducts(file: File, dryRun: boolean): Promise<ImportReport> {
@@ -77,7 +77,7 @@ export async function importProducts(file: File, dryRun: boolean): Promise<Impor
     if (f && colOf[f] === undefined) { colOf[f] = col; columns[h] = f; }
   });
   if (colOf.ht === undefined && colOf.ttc === undefined)
-    throw new AppError("Aucune colonne de prix trouvée : nommez-la « Prix HT » ou « Prix TTC ».");
+    throw new AppError("Aucune colonne de prix trouvée : nommez-la « Prix TTC » ou « Prix HT ».");
   if (colOf.reference === undefined && colOf.designation === undefined)
     throw new AppError("Il faut au moins une colonne « Référence » ou « Désignation ».");
 
@@ -107,18 +107,19 @@ export async function importProducts(file: File, dryRun: boolean): Promise<Impor
       const vatRateBp = vat === null ? defaultRate : Math.round(vat * 100);
       if (vatRateBp === undefined || !knownRates.has(vatRateBp))
         throw new Error(`taux de TVA ${vat} % absent des paramètres`);
-      let unitPriceHtCents: number;
-      if (ht !== null) unitPriceHtCents = toCents(ht);
-      else if (ttc !== null) unitPriceHtCents = Number(roundDiv(BigInt(toCents(ttc)) * 10000n, BigInt(10000 + vatRateBp)));
+      // Le TTC est la référence : repris tel quel ; un prix HT est converti en TTC.
+      let unitPriceTtcCents: number;
+      if (ttc !== null) unitPriceTtcCents = toCents(ttc);
+      else if (ht !== null) unitPriceTtcCents = Number(ttcFromHt(toCents(ht), vatRateBp));
       else throw new Error("prix manquant");
-      if (unitPriceHtCents < 0) throw new Error("prix négatif");
+      if (unitPriceTtcCents < 0) throw new Error("prix négatif");
       const reference = reference0 || "P" + String(++nextRef).padStart(4, "0");
       if (seenRefs.has(reference)) throw new Error(`référence ${reference} en double dans le fichier`);
       seenRefs.add(reference);
       const categoryName = cellText(get("category"));
-      const data = productSchema.parse({ reference, designation, unit: cellText(get("unit")) || "u", unitPriceHtCents, vatRateBp });
+      const data = productSchema.parse({ reference, designation, unit: cellText(get("unit")) || "u", unitPriceTtcCents, vatRateBp });
       rows.push({ row: r, data, categoryName });
-      report.preview.push({ row: r, reference, designation, unitPriceHtCents, vatRateBp, category: categoryName,
+      report.preview.push({ row: r, reference, designation, unitPriceTtcCents, vatRateBp, category: categoryName,
         action: existing.has(reference) ? "mise à jour" : "création" });
     } catch (e) {
       const msg = e instanceof Error && "issues" in e ? (e as unknown as { issues: { message: string }[] }).issues[0].message : (e as Error).message;

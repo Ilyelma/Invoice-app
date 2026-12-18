@@ -4,7 +4,7 @@ import { api, qs } from "@/client/api";
 import { useSession } from "@/client/session";
 import { ErrorBox, Modal, Money, useAction, useLoad } from "@/client/ui";
 import type { Product } from "@/client/types";
-import { formatCents, formatRate, parseCents, ttcCents } from "@/lib/money";
+import { formatCents, formatRate, htFromTtc, parseCents } from "@/lib/money";
 
 type Form = { id?: string; reference: string; designation: string; unit: string; price: string; vatRateBp: number; categoryId: string; archived: boolean };
 
@@ -20,14 +20,14 @@ export default function ProductsPage() {
   const defaultRate = taxRates.find((t) => t.isDefault)?.rateBp ?? taxRates[0]?.rateBp ?? 0;
 
   const openNew = () => setForm({ reference: "", designation: "", unit: "u", price: "", vatRateBp: defaultRate, categoryId: categoryId === "none" ? "" : categoryId, archived: false });
-  const openEdit = (p: Product) => setForm({ ...p, categoryId: p.categoryId ?? "", price: formatCents(p.unitPriceHtCents).replace(/\u202f/g, "") });
+  const openEdit = (p: Product) => setForm({ ...p, categoryId: p.categoryId ?? "", price: formatCents(p.unitPriceTtcCents).replace(/\u202f/g, "") });
 
   const save = () => act.run(async () => {
     const f = form!;
-    const unitPriceHtCents = parseCents(f.price);
+    const unitPriceTtcCents = parseCents(f.price);
     if (!f.reference.trim()) throw new Error("La référence est obligatoire.");
-    if (unitPriceHtCents === null) throw new Error("Prix HT invalide (ex. 1 250,00).");
-    const body = { reference: f.reference, designation: f.designation, unit: f.unit, unitPriceHtCents, vatRateBp: f.vatRateBp, categoryId: f.categoryId || null, archived: f.archived };
+    if (unitPriceTtcCents === null) throw new Error("Prix TTC invalide (ex. 1 250,00).");
+    const body = { reference: f.reference, designation: f.designation, unit: f.unit, unitPriceTtcCents, vatRateBp: f.vatRateBp, categoryId: f.categoryId || null, archived: f.archived };
     await api(f.id ? `/products/${f.id}` : "/products", { method: f.id ? "PUT" : "POST", body });
     setForm(null); reload();
   });
@@ -67,7 +67,7 @@ export default function ProductsPage() {
       <ErrorBox error={error || act.error} />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th>Unité</th><th className="right">Prix HT</th><th className="right">TVA</th><th className="right">Prix TTC</th><th /></tr></thead>
+          <thead><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th>Unité</th><th className="right">Prix TTC</th><th className="right">TVA</th><th className="right">Prix HT</th><th /></tr></thead>
           <tbody>
             {data?.map((p) => (
               <tr key={p.id} className={p.archived ? "archived" : ""}>
@@ -75,9 +75,9 @@ export default function ProductsPage() {
                 <td>{p.designation || <span className="muted">—</span>}{p.archived && <> <span className="badge">archivé</span></>}</td>
                 <td>{p.category?.name}</td>
                 <td>{p.unit}</td>
-                <td className="right"><Money cents={p.unitPriceHtCents} /></td>
+                <td className="right"><strong><Money cents={p.unitPriceTtcCents} /></strong></td>
                 <td className="right">{formatRate(p.vatRateBp)}</td>
-                <td className="right"><strong><Money cents={Number(ttcCents(p.unitPriceHtCents, p.vatRateBp))} /></strong></td>
+                <td className="right muted"><Money cents={Number(htFromTtc(p.unitPriceTtcCents, p.vatRateBp))} /></td>
                 <td className="right">
                   {canWrite && <div className="row" style={{ justifyContent: "flex-end" }}>
                     <button className="btn-ghost" onClick={() => openEdit(p)}>Modifier</button>
@@ -99,7 +99,7 @@ export default function ProductsPage() {
               <label>Référence *<input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} autoFocus /></label>
               <label>Unité<input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="u, jour, h, voyage…" /></label>
               <label className="wide">Désignation (facultative)<input value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></label>
-              <label>Prix unitaire HT *<input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="0,00" aria-invalid={!!form.price && formPrice === null} /></label>
+              <label>Prix unitaire TTC *<input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="0,00" aria-invalid={!!form.price && formPrice === null} /></label>
               <label>TVA par défaut
                 <select value={form.vatRateBp} onChange={(e) => setForm({ ...form, vatRateBp: +e.target.value })}>
                   {taxRates.filter((t) => t.active || t.rateBp === form.vatRateBp).map((t) => <option key={t.id} value={t.rateBp}>{t.label}</option>)}
@@ -111,7 +111,7 @@ export default function ProductsPage() {
                   {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
-              <div className="small" style={{ alignSelf: "end" }}>Prix TTC : <strong>{formPrice === null ? "—" : formatCents(ttcCents(formPrice, form.vatRateBp))}</strong></div>
+              <div className="small" style={{ alignSelf: "end" }}>Prix HT : <strong>{formPrice === null ? "—" : formatCents(htFromTtc(formPrice, form.vatRateBp))}</strong></div>
             </div>
             {!categories.length && <p className="muted small">Les catégories se créent dans Paramètres → Catégories de produits.</p>}
             {form.id && <p className="muted small">Modifier ce produit ne change aucune facture déjà enregistrée.</p>}
@@ -131,9 +131,9 @@ export default function ProductsPage() {
 type Report = {
   columns: Record<string, string>; created: number; updated: number; categoriesCreated: string[];
   errors: { row: number; message: string }[];
-  preview: { row: number; reference: string; designation: string; unitPriceHtCents: number; vatRateBp: number; category: string; action: string }[];
+  preview: { row: number; reference: string; designation: string; unitPriceTtcCents: number; vatRateBp: number; category: string; action: string }[];
 };
-const FIELD_LABEL: Record<string, string> = { reference: "Référence", designation: "Désignation", unit: "Unité", ht: "Prix HT", ttc: "Prix TTC (converti en HT)", vat: "TVA", category: "Catégorie" };
+const FIELD_LABEL: Record<string, string> = { reference: "Référence", designation: "Désignation", unit: "Unité", ht: "Prix HT (converti en TTC)", ttc: "Prix TTC", vat: "TVA", category: "Catégorie" };
 
 function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { reload } = useSession();
@@ -151,7 +151,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
     <Modal title="Importer des produits" onClose={onClose}>
       <p className="small muted">
         Fichier <strong>.xlsx</strong> ou <strong>.csv</strong> (les anciens .xls doivent être réenregistrés en .xlsx). Première ligne = intitulés :
-        Référence, Désignation, Unité, Prix HT <em>ou</em> Prix TTC, TVA, Catégorie. Une référence existante est mise à jour ; sans référence, une est créée (P0001…).
+        Référence, Désignation, Unité, Prix TTC <em>ou</em> Prix HT (converti en TTC), TVA, Catégorie. Une référence existante est mise à jour ; sans référence, une est créée (P0001…).
         Les factures déjà émises ne changent pas.
       </p>
       <input type="file" accept=".xlsx,.csv" onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setReport(null); if (f) send(f, false); }} />
@@ -170,10 +170,10 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
           )}
           <div className="table-wrap" style={{ maxHeight: 260, overflow: "auto", marginTop: 8 }}>
             <table>
-              <thead><tr><th>Ligne</th><th>Réf.</th><th>Désignation</th><th className="right">HT</th><th>TVA</th><th>Catégorie</th><th>Action</th></tr></thead>
+              <thead><tr><th>Ligne</th><th>Réf.</th><th>Désignation</th><th className="right">TTC</th><th>TVA</th><th>Catégorie</th><th>Action</th></tr></thead>
               <tbody>
                 {report.preview.slice(0, 200).map((p) => (
-                  <tr key={p.row}><td>{p.row}</td><td>{p.reference}</td><td>{p.designation}</td><td className="right"><Money cents={p.unitPriceHtCents} /></td>
+                  <tr key={p.row}><td>{p.row}</td><td>{p.reference}</td><td>{p.designation}</td><td className="right"><Money cents={p.unitPriceTtcCents} /></td>
                     <td>{formatRate(p.vatRateBp)}</td><td>{p.category}</td><td className="small">{p.action}</td></tr>
                 ))}
               </tbody>
