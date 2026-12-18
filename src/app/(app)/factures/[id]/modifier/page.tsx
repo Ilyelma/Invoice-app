@@ -16,10 +16,7 @@ export default function EditInvoicePage({ params }: { params: Promise<{ id: stri
       <h1>Modifier la facture {data?.number}</h1>
       <ErrorBox error={error} />
       {data && (
-        <>
-          {data.reconciliation?.checked && <div className="alert alert-warn">Cette facture est déjà pointée : toute modification du contenu sera signalée dans la déclaration.</div>}
-          <InvoiceForm invoice={data} />
-        </>
+<InvoiceForm invoice={data} />
       )}
     </>
   );

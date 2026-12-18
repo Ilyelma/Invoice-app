@@ -35,9 +35,6 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
       <div className="page-head">
         <h1>Facture {inv.number}</h1>
         <span className={"badge " + (inv.status === "PAYEE" ? "ok" : "no")}>{STATUS_LABEL[inv.status]}</span>
-        {inv.reconciliation?.checked && <span className="badge ok">Pointée</span>}
-        {inv.reconciliation?.checked && inv.reconciliation.invoiceVersionAtCheck !== null && inv.version > inv.reconciliation.invoiceVersionAtCheck &&
-          <span className="badge alert">Modifiée après pointage</span>}
         <div className="spacer" />
         <a className="btn-secondary" href={`/api/invoices/${id}/pdf`} target="_blank" rel="noreferrer">PDF</a>
         {canWrite && <>

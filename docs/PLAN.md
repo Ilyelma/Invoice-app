@@ -112,3 +112,11 @@ Numéros libres : calculés à partir des numéros séquentiels générés par l
 | Alerte « modifiée après pointage » | Déclenchée par toute modification du contenu (date, client, lignes, numéro, notes, paiement…). **Changer seulement le statut payée/non payée ne la déclenche pas.** Re-pointer la facture efface l'alerte. |
 | Suppression de produits / clients | Autorisée : les factures gardent leurs copies figées. Un produit peut aussi être archivé. |
 | Modification d'une facture | Les lignes renvoient toujours leurs valeurs figées ; le serveur ne complète jamais une ligne modifiée avec le prix actuel du produit. |
+
+## 8. Réponses du 18/12/2026 (suite)
+
+| Sujet | Décision |
+|---|---|
+| Payée / pointée | Deux notions distinctes. La facture n'affiche que son statut **payée / non payée**. Le **pointage** (montant retrouvé sur le relevé bancaire) n'existe que sur la page Déclaration. |
+| Données de démonstration | Conservées pour les tests de validation. |
+| Numérotation de départ | Sans objet : l'application sera utilisée à partir de 2027, les réglages seront faits à ce moment-là. |
