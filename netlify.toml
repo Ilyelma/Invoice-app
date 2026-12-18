@@ -1,0 +1,7 @@
+# Déploiement Netlify : la base est migrée puis initialisée (une seule fois) à chaque build.
+[build]
+  command = "npx prisma migrate deploy && npx prisma db seed && npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"

@@ -1,0 +1,260 @@
+// Schéma de la base de facturation.
+//
+// Conventions :
+//  - Montants en CENTIMES entiers (Int pour les prix unitaires, BigInt pour les totaux).
+//  - Taux de TVA en POINTS DE BASE (2000 = 20,00 %).
+//  - Quantités en MILLIÈMES (1500 = 1,5).
+//  - Une facture ne lit jamais un produit, un client ou une entreprise « vivant » :
+//    elle garde une copie figée (snapshot) au moment de l'émission.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"] // rhel : fonctions Netlify (AWS Lambda, Node 20+)
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL") // connexion directe (non mutualisée) pour les migrations, requise par Neon
+}
+
+// ── Utilisateurs et sessions ────────────────────────────────────────────────
+
+enum Role {
+  ADMIN // tout + gestion des utilisateurs
+  EDITOR // création, modification, suppression
+  READER // lecture seule
+}
+
+model User {
+  id           String    @id @default(cuid())
+  login        String    @unique
+  name         String
+  passwordHash String
+  role         Role      @default(READER)
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  sessions     Session[]
+}
+
+model Session {
+  // Le cookie contient le jeton ; seul son hash SHA-256 est stocké.
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ── Entreprises émettrices ──────────────────────────────────────────────────
+
+model Company {
+  id            String  @id @default(cuid())
+  name          String // nom affiché
+  legalName     String // raison sociale
+  address       String  @default("")
+  city          String  @default("")
+  email         String  @default("")
+  phone         String  @default("")
+  // Identifiants fiscaux libres, sans pays codé en dur : [{ "label": "ICE", "value": "..." }]
+  taxIds        Json    @default("[]")
+  bankDetails   String  @default("") // RIB / IBAN, texte libre
+  legalMentions String  @default("") // mentions légales en pied de facture
+  logo          Bytes?
+  logoMime      String?
+  color         String  @default("#1f2937")
+  template      String  @default("classique-v1") // modèle PDF versionné ; une version en usage n'est jamais modifiée
+
+  // Devise : code ISO + libellé affiché (ex. MAD / DH, EUR / €)
+  currencyCode  String @default("MAD")
+  currencyLabel String @default("DH")
+
+  // Numérotation : {préfixe}{année}{séparateur}{compteur sur seqDigits chiffres}, ex. 2026_00001.
+  // Le compteur repart à 1 chaque année.
+  numberPrefix    String @default("")
+  numberSeparator String @default("_")
+  seqDigits       Int    @default(5)
+
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  invoices  Invoice[]
+  sequences NumberSequence[]
+}
+
+// Compteur de numérotation par entreprise et par année.
+// startValue : premier numéro géré par l'application (les numéros libres sont cherchés à partir de lui).
+model NumberSequence {
+  companyId  String
+  company    Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  period     String
+  startValue Int     @default(1)
+  lastValue  Int     @default(0) // plus grand compteur attribué ; 0 = aucun
+
+  @@id([companyId, period])
+}
+
+// ── Référentiels partagés entre entreprises ─────────────────────────────────
+
+model TaxRate {
+  id        String  @id @default(cuid())
+  label     String // ex. "TVA 20 %"
+  rateBp    Int     @unique // 2000 = 20 %
+  isDefault Boolean @default(false)
+  active    Boolean @default(true)
+}
+
+model Client {
+  id        String    @id @default(cuid())
+  code      String    @unique // ex. C00001
+  name      String
+  kind      String    @default("") // Particulier / Professionnel / libre
+  taxIds    Json      @default("[]")
+  address   String    @default("")
+  city      String    @default("")
+  email     String    @default("")
+  phone     String    @default("")
+  notes     String    @default("")
+  archived  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  invoices  Invoice[]
+
+  @@index([name])
+}
+
+// Stock illimité : aucun champ de quantité disponible.
+model Product {
+  id               String        @id @default(cuid())
+  reference        String        @unique
+  designation      String
+  unit             String        @default("u")
+  unitPriceHtCents Int
+  vatRateBp        Int
+  category         String        @default("")
+  archived         Boolean       @default(false) // archivé = masqué des sélections
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  lines            InvoiceLine[]
+
+  @@index([designation])
+}
+
+// ── Factures ────────────────────────────────────────────────────────────────
+
+model Invoice {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  number    String // numéro affiché, unique par entreprise (contrainte BDD)
+  seq       Int? // valeur du compteur si le numéro suit le format, sinon null
+  seqPeriod String? // année du compteur ("2026")
+
+  issueDate     DateTime      @db.Date
+  status        InvoiceStatus @default(NON_PAYEE)
+  paymentMethod String        @default("")
+  notes         String        @default("")
+
+  // Lien informatif vers le client courant (peut disparaître) + copie figée.
+  clientId        String?
+  client          Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientSnapshot  Json
+  clientName      String // copie du nom (recherche et tri)
+  companySnapshot Json // infos de l'entreprise + clé du modèle PDF versionné (images incluses dans le modèle)
+
+  currencyCode  String
+  currencyLabel String
+
+  totalHtCents  BigInt
+  totalVatCents BigInt
+  totalTtcCents BigInt
+  vatRateBp     Int // une seule TVA par facture ; calculée sur le total HT
+
+  version   Int      @default(1) // +1 à chaque modification
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lines          InvoiceLine[]
+  history        InvoiceHistory[]
+  reconciliation Reconciliation?
+
+  @@unique([companyId, number])
+  @@index([companyId, issueDate])
+  @@index([companyId, clientName])
+  @@index([companyId, seqPeriod, seq])
+}
+
+enum InvoiceStatus {
+  NON_PAYEE
+  PAYEE
+}
+
+model InvoiceLine {
+  id        String  @id @default(cuid())
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  position  Int
+
+  // Lien informatif uniquement : les valeurs ci-dessous sont COPIÉES.
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  reference        String @default("")
+  designation      String
+  unit             String @default("")
+  quantityMilli    Int
+  unitPriceHtCents Int
+  vatRateBp        Int
+  totalHtCents     BigInt // arrondi au centime (demi supérieur)
+
+  @@index([invoiceId, position])
+}
+
+// Historique des modifications d'une facture : qui, quand, avant → après.
+model InvoiceHistory {
+  id        String   @id @default(cuid())
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  version   Int
+  action    String // CREATION | MODIFICATION
+  userId    String?
+  userName  String
+  changes   Json // [{ field, before, after }]
+  createdAt DateTime @default(now())
+
+  @@index([invoiceId, createdAt])
+}
+
+// Pointage bancaire, ligne par ligne de la déclaration.
+model Reconciliation {
+  invoiceId             String    @id
+  invoice               Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  checked               Boolean   @default(false)
+  checkedAt             DateTime?
+  checkedById           String?
+  checkedByName         String    @default("")
+  invoiceVersionAtCheck Int? // version pointée : si la facture a évolué depuis → alerte
+  note                  String    @default("")
+  updatedAt             DateTime  @updatedAt
+}
+
+// Journal d'audit global (suppressions, opérations sensibles).
+// Pas de clé étrangère : l'entrée survit à la suppression de l'objet.
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String // FACTURE_SUPPRIMEE | PRODUIT_SUPPRIME | ...
+  companyId String?
+  entity    String
+  entityId  String
+  userId    String?
+  userName  String
+  data      Json // ex. { number, issueDate, totalTtcCents }
+  createdAt DateTime @default(now())
+
+  @@index([companyId, createdAt])
+}

@@ -1,0 +1,120 @@
+// Référentiels partagés : clients, produits, taux de TVA.
+import { z } from "zod";
+import { prisma } from "./db";
+import { AppError } from "./errors";
+import { cents, rateBp, required, taxIds, text } from "./validation";
+import type { Actor } from "./invoices";
+
+const listSchema = z.object({ q: text(100).optional(), archived: z.enum(["0", "1", "all"]).default("0") });
+const archivedWhere = (a: string) => (a === "all" ? undefined : a === "1");
+
+// ── Clients ──
+export const clientSchema = z.object({
+  code: required("Le code client", 30),
+  name: required("Le nom", 200),
+  kind: text(50).default(""),
+  taxIds: taxIds.default([]),
+  address: text(300).default(""),
+  city: text(100).default(""),
+  email: z.union([z.literal(""), z.email("E-mail invalide")]).default(""),
+  phone: text(50).default(""),
+  notes: text(1000).default(""),
+  archived: z.boolean().default(false),
+});
+
+export async function listClients(raw: unknown) {
+  const f = listSchema.parse(raw);
+  return prisma.client.findMany({
+    where: {
+      archived: archivedWhere(f.archived),
+      OR: f.q ? [{ name: { contains: f.q, mode: "insensitive" } }, { code: { contains: f.q, mode: "insensitive" } }] : undefined,
+    },
+    orderBy: { name: "asc" },
+  });
+}
+
+/** Prochain code client libre : C00001, C00002… */
+export async function nextClientCode() {
+  const last = await prisma.client.findFirst({ where: { code: { startsWith: "C" } }, orderBy: { code: "desc" } });
+  const n = last ? Number(last.code.slice(1)) || 0 : 0;
+  return "C" + String(n + 1).padStart(5, "0");
+}
+
+export async function saveClient(id: string | null, raw: unknown) {
+  const data = clientSchema.parse(raw);
+  const clash = await prisma.client.findUnique({ where: { code: data.code } });
+  if (clash && clash.id !== id) throw new AppError(`Le code client ${data.code} existe déjà.`, 409);
+  return id ? prisma.client.update({ where: { id }, data }) : prisma.client.create({ data });
+}
+
+export async function deleteClient(id: string) {
+  // Les factures gardent leur copie du client (clientId passe à null).
+  await prisma.client.delete({ where: { id } });
+}
+
+// ── Produits (stock illimité) ──
+export const productSchema = z.object({
+  reference: required("La référence", 50),
+  designation: required("La désignation", 500),
+  unit: text(20).default("u"),
+  unitPriceHtCents: cents,
+  vatRateBp: rateBp,
+  category: text(100).default(""),
+  archived: z.boolean().default(false),
+});
+
+export async function listProducts(raw: unknown) {
+  const f = listSchema.parse(raw);
+  return prisma.product.findMany({
+    where: {
+      archived: archivedWhere(f.archived),
+      OR: f.q ? [{ designation: { contains: f.q, mode: "insensitive" } }, { reference: { contains: f.q, mode: "insensitive" } }] : undefined,
+    },
+    orderBy: { reference: "asc" },
+  });
+}
+
+export async function saveProduct(id: string | null, raw: unknown) {
+  const data = productSchema.parse(raw);
+  if (!(await prisma.taxRate.findUnique({ where: { rateBp: data.vatRateBp } })))
+    throw new AppError("Ce taux de TVA n'existe pas dans les paramètres.");
+  const clash = await prisma.product.findUnique({ where: { reference: data.reference } });
+  if (clash && clash.id !== id) throw new AppError(`La référence ${data.reference} existe déjà.`, 409);
+  return id ? prisma.product.update({ where: { id }, data }) : prisma.product.create({ data });
+}
+
+export async function deleteProduct(id: string, actor: Actor) {
+  // Les lignes de facture gardent leur copie (productId passe à null).
+  const p = await prisma.product.findUnique({ where: { id } });
+  if (!p) throw new AppError("Produit introuvable.", 404);
+  await prisma.$transaction([
+    prisma.auditLog.create({ data: { action: "PRODUIT_SUPPRIME", entity: "Product", entityId: id, userId: actor.id, userName: actor.name,
+      data: { reference: p.reference, designation: p.designation, unitPriceHtCents: p.unitPriceHtCents } } }),
+    prisma.product.delete({ where: { id } }),
+  ]);
+}
+
+// ── Taux de TVA ──
+export const taxRateSchema = z.object({
+  label: required("Le libellé", 50),
+  rateBp,
+  isDefault: z.boolean().default(false),
+  active: z.boolean().default(true),
+});
+
+export const listTaxRates = () => prisma.taxRate.findMany({ orderBy: { rateBp: "desc" } });
+
+export async function saveTaxRate(id: string | null, raw: unknown) {
+  const data = taxRateSchema.parse(raw);
+  const clash = await prisma.taxRate.findUnique({ where: { rateBp: data.rateBp } });
+  if (clash && clash.id !== id) throw new AppError("Ce taux existe déjà.", 409);
+  if (id) {
+    const old = await prisma.taxRate.findUnique({ where: { id } });
+    if (old && old.rateBp !== data.rateBp)
+      throw new AppError("La valeur d'un taux existant ne peut pas changer : créez un nouveau taux et désactivez l'ancien.");
+  }
+  return prisma.$transaction(async (tx) => {
+    if (data.isDefault) await tx.taxRate.updateMany({ data: { isDefault: false } });
+    return id ? tx.taxRate.update({ where: { id }, data }) : tx.taxRate.create({ data });
+  });
+}
