@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
+import { unzipSync } from "fflate";
+import { prisma } from "@/server/db";
+import { createInvoice } from "@/server/invoices";
+import { declarationXlsx, invoicePdf, invoicesCsv, invoicesZip } from "@/server/exports";
+import { exportBackup, restoreBackup } from "@/server/backup";
+import { actor, resetDb } from "./helpers";
+
+let ctx: Awaited<ReturnType<typeof resetDb>>;
+beforeEach(async () => {
+  ctx = await resetDb();
+  await prisma.user.create({ data: { login: "admin", name: "Admin", role: "ADMIN", passwordHash: "x" } });
+});
+const make = (issueDate: string, q = 1500) =>
+  createInvoice({ companyId: ctx.company.id, clientId: ctx.client.id, issueDate, lines: [{ productId: ctx.grue.id, quantityMilli: q }] }, actor);
+
+describe("exports", () => {
+  it("PDF du modèle ZK MAROC, identique à chaque génération", async () => {
+    const inv = await make("2026-05-02");
+    const a = await invoicePdf(inv.id);
+    expect(a.name).toBe("Facture_2026_00001.pdf");
+    expect(a.data.subarray(0, 4).toString()).toBe("%PDF");
+    // Le produit, le client et l'entreprise changent : le PDF régénéré est identique octet pour octet.
+    await prisma.product.update({ where: { id: ctx.grue.id }, data: { unitPriceHtCents: 1, designation: "Autre" } });
+    await prisma.client.update({ where: { id: ctx.client.id }, data: { name: "Autre client" } });
+    await prisma.company.update({ where: { id: ctx.company.id }, data: { address: "Ailleurs" } });
+    expect((await invoicePdf(inv.id)).data.equals(a.data)).toBe(true);
+  });
+
+  it("CSV de la période (montants à virgule, séparateur ;)", async () => {
+    await make("2026-05-02");
+    await make("2026-06-10");
+    const csv = await invoicesCsv({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31" });
+    const lines = csv.replace(/^\uFEFF/, "").split("\r\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe("2026_00001;2026-05-02;Client Un;C1;999;1500,00;20 %;300,00;1800,00;DH;Non payée;");
+  });
+
+  it("ZIP des PDF de la période", async () => {
+    await make("2026-05-02");
+    await make("2026-05-03");
+    const files = unzipSync(await invoicesZip({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31" }));
+    expect(Object.keys(files).sort()).toEqual(["Facture_2026_00001.pdf", "Facture_2026_00002.pdf"]);
+  });
+
+  it("Excel de la déclaration : montants numériques et totaux", async () => {
+    await make("2026-05-02", 1000);
+    await make("2026-05-03", 2000);
+    const { data } = await declarationXlsx({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31" }, true);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(new Uint8Array(data).buffer);
+    const ws = wb.getWorksheet("Déclaration")!;
+    const total = ws.getRows(1, ws.rowCount)!.find((r) => r.getCell(1).value === "Total période")!;
+    expect(total.getCell(4).value).toBe(3000); // HT
+    expect(total.getCell(5).value).toBe(600); // TVA 20 %
+    expect(total.getCell(6).value).toBe(3600); // TTC
+    expect(ws.getRow(3).values).toContain("Pointé");
+  });
+});
+
+describe("sauvegarde", () => {
+  it("export puis restauration à l'identique", async () => {
+    const inv = await make("2026-05-02");
+    await prisma.company.update({ where: { id: ctx.company.id }, data: { logo: Buffer.from([1, 2, 3]), logoMime: "image/png" } });
+    const json = await exportBackup();
+    await make("2026-05-03"); // donnée postérieure, effacée par la restauration
+    await restoreBackup(json);
+    const all = await prisma.invoice.findMany({ include: { lines: true } });
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ id: inv.id, number: "2026_00001", totalTtcCents: 180_000n });
+    expect(all[0].lines[0].totalHtCents).toBe(150_000n);
+    expect(Buffer.from((await prisma.company.findFirstOrThrow()).logo!)).toEqual(Buffer.from([1, 2, 3]));
+  });
+
+  it("refuse un fichier qui n'est pas une sauvegarde", async () => {
+    await expect(restoreBackup('{"foo":1}')).rejects.toThrow(/pas une sauvegarde/);
+    await expect(restoreBackup("pas du json")).rejects.toThrow(/illisible/);
+  });
+});
