@@ -25,13 +25,13 @@ describe("factures", () => {
   });
 
   it("produit et ligne sans désignation acceptés si la référence est présente", async () => {
-    const p = await saveProduct(null, { reference: "MO", designation: "", unitPriceHtCents: 1000, vatRateBp: 2000 });
+    const p = await saveProduct(null, { reference: "MO", designation: "", unitPriceTtcCents: 1200, vatRateBp: 2000 });
     const inv = await createInvoice({ ...base(), lines: [{ productId: p.id, quantityMilli: 2000 }] }, actor);
     expect((await getInvoice(inv.id)).lines[0]).toMatchObject({ reference: "MO", designation: "" });
-    await expect(createInvoice({ ...base(), lines: [{ designation: "", reference: "", quantityMilli: 1000, unitPriceHtCents: 1, vatRateBp: 2000 }] }, actor))
+    await expect(createInvoice({ ...base(), lines: [{ designation: "", reference: "", quantityMilli: 1000, unitPriceTtcCents: 1, vatRateBp: 2000 }] }, actor))
       .rejects.toThrow(/référence ou une désignation/);
     // modification (valeurs figées) : la ligne reste valide et l'historique affiche la référence
-    const up = await updateInvoice(inv.id, { ...base(), number: inv.number, lines: [{ productId: p.id, reference: "MO", designation: "", unit: "u", quantityMilli: 3000, unitPriceHtCents: 1000, vatRateBp: 2000 }] }, actor);
+    const up = await updateInvoice(inv.id, { ...base(), number: inv.number, lines: [{ productId: p.id, reference: "MO", designation: "", unit: "u", quantityMilli: 3000, unitPriceTtcCents: 1200, vatRateBp: 2000 }] }, actor);
     expect(up.totalHtCents).toBe(3000n);
     expect(JSON.stringify((await getInvoice(inv.id)).history[0].changes)).toContain("MO — 3 u");
   });
@@ -50,10 +50,10 @@ describe("factures", () => {
 describe("catégories", () => {
   it("suppression refusée tant que des produits l'utilisent", async () => {
     const c = await saveCategory(null, { name: "Levage" });
-    await saveProduct(ctx.grue.id, { reference: "P1", designation: "Grue", unitPriceHtCents: 100_000, vatRateBp: 2000, categoryId: c.id });
+    await saveProduct(ctx.grue.id, { reference: "P1", designation: "Grue", unitPriceTtcCents: 120_000, vatRateBp: 2000, categoryId: c.id });
     await expect(deleteCategory(c.id)).rejects.toThrow(/1 produit/);
     await expect(saveCategory(null, { name: "Levage" })).rejects.toThrow(/existe déjà/);
-    await saveProduct(ctx.grue.id, { reference: "P1", designation: "Grue", unitPriceHtCents: 100_000, vatRateBp: 2000, categoryId: null });
+    await saveProduct(ctx.grue.id, { reference: "P1", designation: "Grue", unitPriceTtcCents: 120_000, vatRateBp: 2000, categoryId: null });
     await deleteCategory(c.id);
     expect(await prisma.category.count()).toBe(0);
   });
@@ -73,7 +73,7 @@ describe("import Excel des produits", () => {
   it("aperçu puis import : TTC → HT, TVA en %, références générées, erreurs par ligne", async () => {
     const file = await xlsx([
       ["Référence", "Désignation", "Unité", "Prix TTC", "TVA", "Catégorie"],
-      ["P1", "Grue modifiée", "jour", 1440, 0.2, "Levage"], // met à jour P1 : HT 1 200,00
+      ["P1", "Grue modifiée", "jour", 1440, 0.2, "Levage"], // met à jour P1 : TTC 1 440,00 enregistré tel quel
       [null, "Transport sable", "voyage", 110, 10, "Transport"], // référence générée
       [null, "Sans TVA connue", "u", 100, 14, null], // taux absent → erreur
       [null, null, null, null, null, null], // ligne vide ignorée
@@ -87,17 +87,17 @@ describe("import Excel des produits", () => {
     const r = await importProducts(file, false);
     expect(r.created).toBe(2);
     const p1 = await prisma.product.findUniqueOrThrow({ where: { reference: "P1" }, include: { category: true } });
-    expect(p1).toMatchObject({ designation: "Grue modifiée", unitPriceHtCents: 120_000, vatRateBp: 2000 });
+    expect(p1).toMatchObject({ designation: "Grue modifiée", unitPriceTtcCents: 144_000, vatRateBp: 2000 });
     expect(p1.category?.name).toBe("Levage");
-    expect(await prisma.product.findUniqueOrThrow({ where: { reference: "P0003" } })).toMatchObject({ designation: "Transport sable", unitPriceHtCents: 10_000, vatRateBp: 1000 });
-    expect((await prisma.product.findUniqueOrThrow({ where: { reference: "X9" } })).unitPriceHtCents).toBe(1029); // 12,35 / 1,2 = 10,29
+    expect(await prisma.product.findUniqueOrThrow({ where: { reference: "P0003" } })).toMatchObject({ designation: "Transport sable", unitPriceTtcCents: 11_000, vatRateBp: 1000 });
+    expect((await prisma.product.findUniqueOrThrow({ where: { reference: "X9" } })).unitPriceTtcCents).toBe(1235);
   });
 
-  it("CSV avec séparateur ; et prix HT à virgule", async () => {
+  it("CSV avec séparateur ; et prix HT à virgule (converti en TTC)", async () => {
     const csv = "Ref;Désignation;Prix HT;TVA\nC1;Béton;1 250,50;20\n";
     const r = await importProducts(new File([csv], "p.csv"), false);
     expect(r).toMatchObject({ created: 1, errors: [] });
-    expect((await prisma.product.findUniqueOrThrow({ where: { reference: "C1" } })).unitPriceHtCents).toBe(125_050);
+    expect((await prisma.product.findUniqueOrThrow({ where: { reference: "C1" } })).unitPriceTtcCents).toBe(150_060); // 1 250,50 + 20 %
   });
 
   it("refuse les anciens .xls", async () => {

@@ -129,14 +129,15 @@ Le bouton « Saisie par catégorie… » de la facture affiche tous les produits
 
 ## Import de produits (Excel)
 
-Produits → « Importer depuis Excel ». Fichier `.xlsx` ou `.csv` (un ancien `.xls` doit être réenregistré en `.xlsx`). La première ligne porte les intitulés, reconnus automatiquement : Référence, Désignation, Unité, Prix HT **ou** Prix TTC (converti en HT), TVA (20, 20 % ou 0,2), Catégorie. Un aperçu indique les créations, les mises à jour (même référence) et les lignes refusées avant d'importer. Les catégories inconnues sont créées. Les factures déjà émises ne changent pas.
+Produits → « Importer depuis Excel ». Fichier `.xlsx` ou `.csv` (un ancien `.xls` doit être réenregistré en `.xlsx`). La première ligne porte les intitulés, reconnus automatiquement : Référence, Désignation, Unité, Prix TTC **ou** Prix HT (converti en TTC), TVA (20, 20 % ou 0,2), Catégorie. Un aperçu indique les créations, les mises à jour (même référence) et les lignes refusées avant d'importer. Les catégories inconnues sont créées. Les factures déjà émises ne changent pas.
 
 ## Règles métier retenues
 
 | Sujet | Règle |
 |---|---|
 | Montants | Centimes entiers en base (`BigInt` pour les totaux), quantités en millièmes, TVA en points de base (2000 = 20 %). |
-| TVA | Un seul taux par facture, calculée une fois sur le total HT, arrondie au centime (le demi va au centime supérieur). Les taux se règlent dans les paramètres. La valeur d'un taux déjà créé ne change pas : on en crée un nouveau et on désactive l'ancien. |
+| Prix de référence | Le **TTC** : il se saisit (produits, lignes de facture) et s'enregistre. Total TTC = somme des lignes (quantité × PU TTC, arrondi au centime) ; total HT = TTC ÷ (1 + taux), arrondi au centime ; TVA = TTC − HT. Le PDF reste présenté en HT : la colonne « Montant HT » est répartie pour que sa somme égale le total HT, donc PU HT × quantité peut différer d'un centime de « Montant HT » sur une ligne. |
+| TVA | Un seul taux par facture. Arrondi au centime, le demi va au centime supérieur. Les taux se règlent dans les paramètres. La valeur d'un taux déjà créé ne change pas : on en crée un nouveau et on désactive l'ancien. |
 | Devise | Code et libellé par entreprise (MAD / DH par défaut). |
 | Numéros libres | Recherchés entre le « premier numéro » de l'année (réglable) et le plus grand attribué. Une suppression libère le numéro et laisse une trace dans le journal d'audit. |
 | Pointage | Une modification du contenu d'une facture pointée déclenche l'alerte. Changer seulement le statut payée / non payée ne la déclenche pas. Re-pointer efface l'alerte. |
