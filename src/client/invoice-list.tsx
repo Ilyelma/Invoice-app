@@ -1,4 +1,5 @@
 "use client";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -68,14 +69,14 @@ export function InvoiceList({ mode }: { mode: "factures" | "archive" }) {
           </select>
         )}
         <PeriodPicker value={period} onChange={reset(setPeriod)} />
-        <input type="search" placeholder="Numéro ou client…" value={q} onChange={(e) => reset(setQ)(e.target.value)} aria-label="Numéro ou client" />
+        <input type="search" placeholder="Numéro ou client" value={q} onChange={(e) => reset(setQ)(e.target.value)} aria-label="Numéro ou client" />
         <select value={status} onChange={(e) => reset(setStatus)(e.target.value)} aria-label="Statut">
           <option value="">Tous statuts</option>
           {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         {clientId && (
           <button className="chip" onClick={() => router.replace(window.location.pathname)}>
-            Client : {data?.items[0]?.clientName ?? "…"} ✕
+            Client : {data?.items[0]?.clientName ?? "…"} <X size={14} strokeWidth={1.5} aria-hidden />
           </button>
         )}
         <div className="combo">
@@ -83,7 +84,7 @@ export function InvoiceList({ mode }: { mode: "factures" | "archive" }) {
           {showCols && (
             <div className="combo-list" style={{ minWidth: 180 }} onMouseLeave={() => setShowCols(false)}>
               {COLUMNS.map((c) => (
-                <label key={c.key} className="check" style={{ padding: "4px 6px" }}>
+                <label key={c.key} className="check" style={{ padding: "4px 8px" }}>
                   <input type="checkbox" checked={!hidden.includes(c.key)} disabled={c.key === "number"} onChange={() => toggleCol(c.key)} /> {c.label}
                 </label>
               ))}
@@ -106,7 +107,7 @@ export function InvoiceList({ mode }: { mode: "factures" | "archive" }) {
               {cols.map((c) => (
                 <th key={c.key} className={c.right ? "right" : ""} aria-sort={sort.by === c.sort ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
                   <button className="th-sort" onClick={() => c.sort && sortBy(c.sort)}>
-                    {c.label}{sort.by === c.sort ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}
+                    {c.label}{sort.by === c.sort && (sort.dir === "asc" ? <ChevronUp size={14} strokeWidth={1.5} aria-hidden /> : <ChevronDown size={14} strokeWidth={1.5} aria-hidden />)}
                   </button>
                 </th>
               ))}
@@ -125,12 +126,12 @@ export function InvoiceList({ mode }: { mode: "factures" | "archive" }) {
         </table>
       </div>
       {data && (
-        <div className="row" style={{ marginTop: 10 }}>
+        <div className="row" style={{ marginTop: 12 }}>
           <span className="muted small">{data.total} facture(s)</span>
           <div className="spacer" />
-          <button className="btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹ Précédent</button>
+          <button className="btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={16} strokeWidth={1.5} aria-hidden />Précédent</button>
           <span className="small">Page {page} / {pages}</span>
-          <button className="btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Suivant ›</button>
+          <button className="btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Suivant<ChevronRight size={16} strokeWidth={1.5} aria-hidden /></button>
         </div>
       )}
     </>

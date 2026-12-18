@@ -59,7 +59,7 @@ export function CategoryGrid({ lines, invoiceRate, onClose, onApply }: {
         </select>
         <span className="small muted">Tapez les quantités (Tab pour passer au suivant). 0 ou vide retire le produit.</span>
       </div>
-      {rate !== null && <div className="small" style={{ marginBottom: 6 }}>TVA de la facture : <strong>{formatRate(rate)}</strong> — les produits à un autre taux sont grisés.</div>}
+      {rate !== null && <div className="small" style={{ marginBottom: 8 }}>TVA de la facture : <strong>{formatRate(rate)}</strong> — les produits à un autre taux sont grisés.</div>}
       <ErrorBox error={error} />
       <div className="table-wrap" style={{ maxHeight: "55vh", overflow: "auto" }}>
         <table className="lines-table">

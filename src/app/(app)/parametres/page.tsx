@@ -1,4 +1,5 @@
 "use client";
+import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { api, qs } from "@/client/api";
 import { useSession } from "@/client/session";
@@ -56,7 +57,7 @@ function CompanySettings() {
       <div className="page-head">
         <h2 style={{ margin: 0 }}>{f.id ? `Entreprise : ${company.name}` : "Nouvelle entreprise"}</h2>
         <div className="spacer" />
-        {isAdmin && f.id && <button className="btn-secondary" onClick={() => setF({ name: "", legalName: "", taxIds: [], color: "#1f4e79", template: "classique-v1", currencyCode: "MAD", currencyLabel: "DH", numberPrefix: "", numberSeparator: "_", seqDigits: 5 })}>+ Nouvelle entreprise</button>}
+        {isAdmin && f.id && <button className="btn-secondary" onClick={() => setF({ name: "", legalName: "", taxIds: [], color: "#1f4e79", template: "classique-v1", currencyCode: "MAD", currencyLabel: "DH", numberPrefix: "", numberSeparator: "_", seqDigits: 5 })}><Plus size={16} strokeWidth={1.5} aria-hidden />Nouvelle entreprise</button>}
       </div>
       <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0 }}>
         <div className="grid">
@@ -68,12 +69,12 @@ function CompanySettings() {
           <label>Téléphone<input value={f.phone ?? ""} onChange={(e) => set({ phone: e.target.value })} /></label>
           {taxIds.map((t, i) => (
             <div key={i} className="row">
-              <input value={t.label} onChange={(e) => set({ taxIds: taxIds.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} style={{ width: 70 }} aria-label="Identifiant" />
+              <input value={t.label} onChange={(e) => set({ taxIds: taxIds.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} style={{ width: 72 }} aria-label="Identifiant" />
               <input value={t.value} onChange={(e) => set({ taxIds: taxIds.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} style={{ flex: 1 }} aria-label="Valeur" />
-              <button type="button" className="btn-ghost" onClick={() => set({ taxIds: taxIds.filter((_, j) => j !== i) })} aria-label="Retirer">✕</button>
+              <button type="button" className="btn-ghost" onClick={() => set({ taxIds: taxIds.filter((_, j) => j !== i) })} aria-label="Retirer"><X size={16} strokeWidth={1.5} aria-hidden /></button>
             </div>
           ))}
-          <div><button type="button" className="btn-ghost" onClick={() => set({ taxIds: [...taxIds, { label: "", value: "" }] })}>+ Identifiant fiscal (RC, IF, ICE…)</button></div>
+          <div><button type="button" className="btn-ghost" onClick={() => set({ taxIds: [...taxIds, { label: "", value: "" }] })}><Plus size={16} strokeWidth={1.5} aria-hidden />Identifiant fiscal (RC, IF, ICE)</button></div>
           <label className="wide">Coordonnées bancaires<textarea value={f.bankDetails ?? ""} onChange={(e) => set({ bankDetails: e.target.value })} /></label>
           <label className="wide">Mentions légales<textarea value={f.legalMentions ?? ""} onChange={(e) => set({ legalMentions: e.target.value })} /></label>
           <label>Modèle de facture
@@ -170,7 +171,7 @@ function TaxRates() {
         <div className="row" style={{ marginTop: 12 }}>
           <input placeholder="Libellé (ex. TVA 14 %)" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Libellé" />
           <input placeholder="Taux en %" value={rate} onChange={(e) => setRate(e.target.value)} style={{ width: 100 }} aria-label="Taux en %" inputMode="decimal" />
-          <button className="btn-secondary" onClick={() => save(null, {})} disabled={act.busy}>+ Ajouter</button>
+          <button className="btn-secondary" onClick={() => save(null, {})} disabled={act.busy}><Plus size={16} strokeWidth={1.5} aria-hidden />Ajouter</button>
         </div>
       )}
       <p className="muted small">Une facture ne peut contenir qu'un seul taux. Un taux utilisé ne se modifie pas : désactivez-le et créez-en un nouveau.</p>
@@ -199,7 +200,7 @@ function Users() {
   return (
     <section className="card">
       <div className="page-head"><h2 style={{ margin: 0 }}>Utilisateurs</h2><div className="spacer" />
-        <button className="btn-secondary" onClick={() => setForm({ login: "", name: "", role: "EDITOR", active: true, password: "" })}>+ Utilisateur</button></div>
+        <button className="btn-secondary" onClick={() => setForm({ login: "", name: "", role: "EDITOR", active: true, password: "" })}><Plus size={16} strokeWidth={1.5} aria-hidden />Utilisateur</button></div>
       <table>
         <thead><tr><th>Identifiant</th><th>Nom</th><th>Rôle</th><th>Actif</th><th /></tr></thead>
         <tbody>
@@ -306,8 +307,8 @@ function Categories() {
           {categories.map((c, i) => (
             <tr key={c.id}>
               <td style={{ whiteSpace: "nowrap" }}>
-                <button className="btn-ghost" disabled={!isAdmin || i === 0} onClick={() => move(i, -1)} aria-label={`Monter ${c.name}`}>↑</button>
-                <button className="btn-ghost" disabled={!isAdmin || i === categories.length - 1} onClick={() => move(i, 1)} aria-label={`Descendre ${c.name}`}>↓</button>
+                <button className="btn-ghost" disabled={!isAdmin || i === 0} onClick={() => move(i, -1)} aria-label={`Monter ${c.name}`}><ArrowUp size={16} strokeWidth={1.5} aria-hidden /></button>
+                <button className="btn-ghost" disabled={!isAdmin || i === categories.length - 1} onClick={() => move(i, 1)} aria-label={`Descendre ${c.name}`}><ArrowDown size={16} strokeWidth={1.5} aria-hidden /></button>
               </td>
               <td>
                 {isAdmin ? (
@@ -326,7 +327,7 @@ function Categories() {
       {isAdmin && (
         <form className="row" style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); save(null, { name }); }}>
           <input placeholder="Nouvelle catégorie" value={name} onChange={(e) => setName(e.target.value)} aria-label="Nouvelle catégorie" />
-          <button className="btn-secondary" disabled={act.busy}>+ Ajouter</button>
+          <button className="btn-secondary" disabled={act.busy}><Plus size={16} strokeWidth={1.5} aria-hidden />Ajouter</button>
         </form>
       )}
       <p className="muted small">L'ordre est celui de la saisie par catégorie et de la liste des produits. Une catégorie utilisée par des produits ne peut pas être supprimée : changez d'abord leur catégorie.</p>

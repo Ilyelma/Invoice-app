@@ -1,4 +1,5 @@
 "use client";
+import { Check } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api, qs } from "@/client/api";
@@ -52,7 +53,7 @@ export default function DeclarationPage() {
       <ErrorBox error={error || act.error} />
       {data && (
         <>
-          <div className="row" style={{ marginBottom: 10 }}>
+          <div className="row" style={{ marginBottom: 12 }}>
             <span className={"badge " + (data.remainingToCheck ? "no" : "ok")}>Reste à pointer : {data.remainingToCheck} / {data.totals.count}</span>
             {data.modifiedAfterCheck > 0 && <span className="badge alert">{data.modifiedAfterCheck} facture(s) modifiée(s) après pointage : à revérifier</span>}
           </div>
@@ -68,7 +69,12 @@ export default function DeclarationPage() {
               <tbody>
                 {data.rows.map((r) => (
                   <tr key={r.id} className={r.modifiedAfterCheck ? "warn" : ""}>
-                    <td><input type="checkbox" checked={r.checked} disabled={!canWrite || act.busy} onChange={(e) => reconcile(r.id, { checked: e.target.checked })} aria-label={`Pointer ${r.number}`} /></td>
+                    <td>
+                      <button className="tick" aria-pressed={r.checked} disabled={!canWrite || act.busy} onClick={() => reconcile(r.id, { checked: !r.checked })}
+                        aria-label={`${r.checked ? "Dépointer" : "Pointer"} ${r.number}`} title={r.checked ? "Pointée : montant retrouvé sur le relevé" : "Pointer"}>
+                        <Check size={16} strokeWidth={2} aria-hidden />
+                      </button>
+                    </td>
                     <td><Link href={`/factures/${r.id}`}>{r.number}</Link></td>
                     <td>{frDate(r.issueDate)}</td>
                     <td>{r.clientName}</td>

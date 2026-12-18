@@ -1,4 +1,5 @@
 "use client";
+import { Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { ErrorBox, Modal, useAction } from "./ui";
@@ -40,10 +41,10 @@ export function ClientModal({ client, onClose, onSaved }: { client?: Client; onC
             <div key={i} className="row wide">
               <input value={t.label} onChange={(e) => setTax(i, { label: e.target.value })} placeholder="Identifiant (ICE, IF…)" aria-label="Type d'identifiant" style={{ width: 140 }} />
               <input value={t.value} onChange={(e) => setTax(i, { value: e.target.value })} placeholder="Valeur" aria-label="Valeur de l'identifiant" style={{ flex: 1 }} />
-              <button type="button" className="btn-ghost" onClick={() => setF({ ...f, taxIds: f.taxIds.filter((_, j) => j !== i) })} aria-label="Retirer">✕</button>
+              <button type="button" className="btn-ghost" onClick={() => setF({ ...f, taxIds: f.taxIds.filter((_, j) => j !== i) })} aria-label="Retirer"><X size={16} strokeWidth={1.5} aria-hidden /></button>
             </div>
           ))}
-          <div className="wide"><button type="button" className="btn-ghost" onClick={() => setF({ ...f, taxIds: [...f.taxIds, { label: "", value: "" }] })}>+ Identifiant fiscal</button></div>
+          <div className="wide"><button type="button" className="btn-ghost" onClick={() => setF({ ...f, taxIds: [...f.taxIds, { label: "", value: "" }] })}><Plus size={16} strokeWidth={1.5} aria-hidden />Identifiant fiscal</button></div>
           <label className="wide">Adresse<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
           <label>Ville<input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></label>
           <label>Téléphone<input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
