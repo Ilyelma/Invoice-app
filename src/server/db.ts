@@ -1,0 +1,8 @@
+import { PrismaClient } from "@prisma/client";
+
+// Une seule instance, même avec le rechargement à chaud de Next.js en développement.
+const g = globalThis as unknown as { prisma?: PrismaClient };
+export const prisma = g.prisma ?? new PrismaClient();
+if (process.env.NODE_ENV !== "production") g.prisma = prisma;
+
+export type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
