@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api, qs } from "@/client/api";
 import { useSession } from "@/client/session";
 import { ErrorBox, useAction, useLoad } from "@/client/ui";
-import { ROLE_LABEL, type Company, type Role, type TaxRate } from "@/client/types";
+import { ROLE_LABEL, type Category, type Company, type Role, type TaxRate } from "@/client/types";
 import { formatInvoiceNumber } from "@/lib/numbering";
 import { formatRate, parseCents } from "@/lib/money";
 
@@ -17,6 +17,7 @@ export default function SettingsPage() {
       <CompanySettings />
       {isAdmin && <Numbering />}
       <TaxRates />
+      <Categories />
       {isAdmin && <Users />}
       <Password />
       {isAdmin && <Backup />}
@@ -268,6 +269,67 @@ function Backup() {
         <label>Restaurer une sauvegarde<input type="file" accept="application/json,.json" onChange={(e) => restore(e.target.files?.[0])} /></label>
       </div>
       {msg && <div className="alert alert-ok">{msg}</div>}
+      <ErrorBox error={act.error} />
+    </section>
+  );
+}
+
+function Categories() {
+  const { categories, isAdmin, reload } = useSession();
+  const [name, setName] = useState("");
+  const [edit, setEdit] = useState<Record<string, string>>({});
+  const act = useAction();
+  const save = (c: Category | null, body: { name: string; position?: number }) => act.run(async () => {
+    if (!body.name.trim()) throw new Error("Le nom est obligatoire.");
+    await api(c ? `/categories/${c.id}` : "/categories", { method: c ? "PUT" : "POST", body: { position: c?.position ?? 0, ...body } });
+    if (!c) setName("");
+    await reload();
+  });
+  const move = (i: number, d: number) => act.run(async () => {
+    // Positions renumérotées pour un ordre stable
+    const order = categories.map((c) => c.id);
+    [order[i], order[i + d]] = [order[i + d], order[i]];
+    await Promise.all(order.map((id, k) => { const c = categories.find((x) => x.id === id)!; return c.position === k + 1 ? null : api(`/categories/${id}`, { method: "PUT", body: { name: c.name, position: k + 1 } }); }));
+    await reload();
+  });
+  const remove = (c: Category) => act.run(async () => {
+    if (!confirm(`Supprimer la catégorie « ${c.name} » ?`)) return;
+    await api(`/categories/${c.id}`, { method: "DELETE" });
+    await reload();
+  });
+  return (
+    <section className="card">
+      <h2>Catégories de produits</h2>
+      <table>
+        <thead><tr><th>Ordre</th><th>Nom</th><th className="right">Produits</th><th /></tr></thead>
+        <tbody>
+          {categories.map((c, i) => (
+            <tr key={c.id}>
+              <td style={{ whiteSpace: "nowrap" }}>
+                <button className="btn-ghost" disabled={!isAdmin || i === 0} onClick={() => move(i, -1)} aria-label={`Monter ${c.name}`}>↑</button>
+                <button className="btn-ghost" disabled={!isAdmin || i === categories.length - 1} onClick={() => move(i, 1)} aria-label={`Descendre ${c.name}`}>↓</button>
+              </td>
+              <td>
+                {isAdmin ? (
+                  <input value={edit[c.id] ?? c.name} aria-label={`Nom de la catégorie ${c.name}`}
+                    onChange={(e) => setEdit({ ...edit, [c.id]: e.target.value })}
+                    onBlur={(e) => e.target.value !== c.name && save(c, { name: e.target.value })} />
+                ) : c.name}
+              </td>
+              <td className="right">{c._count?.products ?? 0}</td>
+              <td className="right">{isAdmin && <button className="btn-ghost" onClick={() => remove(c)}>Supprimer</button>}</td>
+            </tr>
+          ))}
+          {!categories.length && <tr><td colSpan={4} className="muted">Aucune catégorie.</td></tr>}
+        </tbody>
+      </table>
+      {isAdmin && (
+        <form className="row" style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); save(null, { name }); }}>
+          <input placeholder="Nouvelle catégorie" value={name} onChange={(e) => setName(e.target.value)} aria-label="Nouvelle catégorie" />
+          <button className="btn-secondary" disabled={act.busy}>+ Ajouter</button>
+        </form>
+      )}
+      <p className="muted small">L'ordre est celui de la saisie par catégorie et de la liste des produits. Une catégorie utilisée par des produits ne peut pas être supprimée : changez d'abord leur catégorie.</p>
       <ErrorBox error={act.error} />
     </section>
   );

@@ -123,6 +123,13 @@ npm run db:seed
 | <kbd>Ctrl</kbd>+<kbd>K</kbd> | Rechercher un produit (↑ ↓ puis Entrée pour l'ajouter) |
 | <kbd>Alt</kbd>+<kbd>N</kbd> | Ajouter une ligne libre |
 | <kbd>Ctrl</kbd>+<kbd>Entrée</kbd> | Enregistrer la facture |
+| <kbd>/</kbd> | Recherche globale (factures et clients), depuis n'importe quelle page |
+
+Le bouton « Saisie par catégorie… » de la facture affiche tous les produits d'une catégorie avec une case quantité, pour remplir des dizaines de lignes d'un coup.
+
+## Import de produits (Excel)
+
+Produits → « Importer depuis Excel ». Fichier `.xlsx` ou `.csv` (un ancien `.xls` doit être réenregistré en `.xlsx`). La première ligne porte les intitulés, reconnus automatiquement : Référence, Désignation, Unité, Prix HT **ou** Prix TTC (converti en HT), TVA (20, 20 % ou 0,2), Catégorie. Un aperçu indique les créations, les mises à jour (même référence) et les lignes refusées avant d'importer. Les catégories inconnues sont créées. Les factures déjà émises ne changent pas.
 
 ## Règles métier retenues
 
