@@ -97,3 +97,18 @@ Numéros libres : calculés à partir des numéros séquentiels générés par l
 | PDF de référence | Le PDF est stocké en base à chaque version de la facture. Le re-téléchargement renvoie ce fichier. |
 | Rôles | Admin / Écriture & lecture / Lecture seule. |
 | Export puis suppression après 2 semaines | **À clarifier** : voir la question A. |
+
+## 7. Réponses du 18/12/2026 et choix de l'étape 3
+
+| Sujet | Décision |
+|---|---|
+| Stockage des PDF | **Aucun PDF stocké.** La facture garde ses données figées (quelques Ko) ; le PDF est régénéré à la demande à partir de ces données et d'une **version figée du modèle** (`zkmaroc-v1`, jamais modifiée une fois utilisée). L'export hebdomadaire (ZIP de PDF) sert de sauvegarde. |
+| Entreprise préparée | ZK MAROC (infos et modèle de l'ancienne application). |
+| TVA | Un seul taux par facture (20 % ou 10 % pour le transport), refus clair sinon. TVA calculée une fois sur le total HT, arrondi au centime (demi supérieur). Taux supplémentaires ajoutables dans les paramètres. La valeur d'un taux existant ne peut pas changer (créer un nouveau taux, désactiver l'ancien). |
+| Remise | Aucune. |
+| Numérotation | `{préfixe}{année}{séparateur}{compteur}` : ZK MAROC = préfixe vide, `_`, 5 chiffres → `2026_00001` (comme l'ancienne application). Compteur remis à 1 chaque année. « Premier numéro » réglable par année pour reprendre la suite de factures émises hors application. |
+| Statuts | Payée / Non payée. |
+| Numéros réutilisés | Confirmé : un numéro supprimé redevient libre ; le comptable repère les trous dans la déclaration. |
+| Alerte « modifiée après pointage » | Déclenchée par toute modification du contenu (date, client, lignes, numéro, notes, paiement…). **Changer seulement le statut payée/non payée ne la déclenche pas.** Re-pointer la facture efface l'alerte. |
+| Suppression de produits / clients | Autorisée : les factures gardent leurs copies figées. Un produit peut aussi être archivé. |
+| Modification d'une facture | Les lignes renvoient toujours leurs valeurs figées ; le serveur ne complète jamais une ligne modifiée avec le prix actuel du produit. |

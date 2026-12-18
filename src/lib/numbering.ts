@@ -27,5 +27,10 @@ export function freeSeqs(startValue: number, lastValue: number, used: Iterable<n
 
 /** Plus petit trou, sinon compteur suivant. */
 export function suggestSeq(startValue: number, lastValue: number, used: Iterable<number>): number {
-  return freeSeqs(startValue, lastValue, used)[0] ?? Math.max(lastValue + 1, startValue);
+  const taken = new Set(used);
+  const gap = freeSeqs(startValue, lastValue, taken)[0];
+  if (gap !== undefined) return gap;
+  let s = Math.max(lastValue + 1, startValue);
+  while (taken.has(s)) s++; // numéro au format saisi hors compteur (ex. date d'une autre année)
+  return s;
 }

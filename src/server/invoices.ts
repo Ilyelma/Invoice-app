@@ -57,25 +57,29 @@ type ResolvedLine = {
   quantityMilli: number; unitPriceHtCents: number; vatRateBp: number; totalHtCents: bigint;
 };
 
-/** Complète chaque ligne avec les valeurs du produit (copie), puis vérifie la TVA unique. */
-async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[]): Promise<{ lines: ResolvedLine[]; vatRateBp: number }> {
+/**
+ * Complète chaque ligne avec les valeurs du produit (copie), puis vérifie la TVA unique.
+ * `frozen` (modification) : aucune valeur n'est reprise du produit actuel, la ligne doit tout fournir.
+ */
+async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[], frozen = false): Promise<{ lines: ResolvedLine[]; vatRateBp: number }> {
   const ids = [...new Set(lines.map((l) => l.productId).filter((x): x is string => !!x))];
   const products = new Map((await tx.product.findMany({ where: { id: { in: ids } } })).map((p) => [p.id, p]));
   const resolved = lines.map((l, i) => {
     const p = l.productId ? products.get(l.productId) : undefined;
-    if (l.productId && !p) throw new AppError(`Ligne ${i + 1} : produit introuvable.`, 404);
-    const designation = l.designation || p?.designation;
-    const unitPriceHtCents = l.unitPriceHtCents ?? p?.unitPriceHtCents;
-    const vatRateBp = l.vatRateBp ?? p?.vatRateBp;
+    if (l.productId && !p && !frozen) throw new AppError(`Ligne ${i + 1} : produit introuvable.`, 404);
+    const src = frozen ? undefined : p;
+    const designation = l.designation || src?.designation;
+    const unitPriceHtCents = l.unitPriceHtCents ?? src?.unitPriceHtCents;
+    const vatRateBp = l.vatRateBp ?? src?.vatRateBp;
     if (!designation) throw new AppError(`Ligne ${i + 1} : la désignation est obligatoire.`);
     if (unitPriceHtCents === undefined) throw new AppError(`Ligne ${i + 1} : le prix unitaire HT est obligatoire.`);
     if (vatRateBp === undefined) throw new AppError(`Ligne ${i + 1} : le taux de TVA est obligatoire.`);
     return {
       position: i + 1,
       productId: p?.id ?? null,
-      reference: l.reference ?? p?.reference ?? "",
+      reference: l.reference ?? src?.reference ?? "",
       designation,
-      unit: l.unit ?? p?.unit ?? "",
+      unit: l.unit ?? src?.unit ?? "",
       quantityMilli: l.quantityMilli,
       unitPriceHtCents,
       vatRateBp,
@@ -92,20 +96,25 @@ async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[]): Promis
 
 // ── Numérotation ────────────────────────────────────────────────────────────
 
-async function sequenceState(tx: Tx | typeof prisma, companyId: string, year: number) {
+async function sequenceState(tx: Tx | typeof prisma, company: Company, year: number) {
   const period = String(year);
+  // Numéros pris lus sur le texte du numéro (ce que la contrainte d'unicité protège),
+  // pas sur la date : une facture « 2026_00001 » datée de 2027 occupe toujours ce numéro.
   const [seqRow, used] = await Promise.all([
-    tx.numberSequence.findUnique({ where: { companyId_period: { companyId, period } } }),
-    tx.invoice.findMany({ where: { companyId, seqPeriod: period, seq: { not: null } }, select: { seq: true } }),
+    tx.numberSequence.findUnique({ where: { companyId_period: { companyId: company.id, period } } }),
+    tx.invoice.findMany({ where: { companyId: company.id, number: { startsWith: `${company.numberPrefix}${year}${company.numberSeparator}` } }, select: { number: true } }),
   ]);
-  return { period, startValue: seqRow?.startValue ?? 1, lastValue: seqRow?.lastValue ?? 0, used: used.map((u) => u.seq!) };
+  return {
+    period, startValue: seqRow?.startValue ?? 1, lastValue: seqRow?.lastValue ?? 0,
+    used: used.map((u) => parseInvoiceSeq(company, year, u.number)).filter((n): n is number => n !== null),
+  };
 }
 
 /** Numéros libres (trous) et suggestion pour une entreprise et une année. */
 export async function numberingInfo(companyId: string, year: number) {
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) throw new AppError("Entreprise introuvable.", 404);
-  const s = await sequenceState(prisma, companyId, year);
+  const s = await sequenceState(prisma, company, year);
   return {
     year,
     startValue: s.startValue,
@@ -154,7 +163,7 @@ export async function createInvoice(raw: InvoiceInput, actor: Actor) {
         const year = toDate(input.issueDate).getUTCFullYear();
         let number = input.number!;
         if (auto) {
-          const s = await sequenceState(tx, company.id, year);
+          const s = await sequenceState(tx, company, year);
           number = formatInvoiceNumber(company, year, suggestSeq(s.startValue, s.lastValue, s.used));
         }
         const seq = parseInvoiceSeq(company, year, number);
@@ -180,7 +189,7 @@ export async function createInvoice(raw: InvoiceInput, actor: Actor) {
       });
     } catch (e) {
       if (isUniqueViolation(e)) {
-        if (auto && attempt < 3) continue;
+        if (auto && attempt < 10) continue;
         throw new AppError(takenMessage(input.number || "suggéré"), 409);
       }
       throw e;
@@ -206,7 +215,7 @@ export async function updateInvoice(id: string, raw: InvoiceInput, actor: Actor)
       const company = old.company;
       const year = toDate(input.issueDate).getUTCFullYear();
       const seq = parseInvoiceSeq(company, year, input.number!);
-      const { lines, vatRateBp } = await resolveLines(tx, input.lines);
+      const { lines, vatRateBp } = await resolveLines(tx, input.lines, true);
       const totals = invoiceTotals(lines, vatRateBp);
       // Même client : on garde la copie d'origine. Nouveau client : nouvelle copie.
       const keepClient = !input.clientId || input.clientId === old.clientId;

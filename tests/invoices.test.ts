@@ -9,6 +9,8 @@ beforeEach(async () => { ctx = await resetDb(); });
 
 const base = () => ({ companyId: ctx.company.id, clientId: ctx.client.id, issueDate: "2026-03-10" });
 const grueLine = (q = 2000) => ({ productId: ctx.grue.id, quantityMilli: q });
+// En modification, l'interface renvoie toutes les valeurs figées de la ligne.
+const frozenGrue = (q = 2000, more = {}) => ({ productId: ctx.grue.id, reference: "P1", designation: "Grue", unit: "jour", unitPriceHtCents: 100_000, vatRateBp: 2000, quantityMilli: q, ...more });
 
 describe("création", () => {
   it("calcule les totaux et attribue le premier numéro", async () => {
@@ -61,7 +63,7 @@ describe("snapshot des prix, du client et de l'entreprise", () => {
   it("modifier une facture n'affecte ni les autres factures ni le produit", async () => {
     const a = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
     const b = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
-    await updateInvoice(a.id, { ...base(), number: a.number, lines: [{ ...grueLine(), designation: "Grue modifiée", unitPriceHtCents: 1 }] }, actor);
+    await updateInvoice(a.id, { ...base(), number: a.number, lines: [frozenGrue(2000, { designation: "Grue modifiée", unitPriceHtCents: 1 })] }, actor);
     expect((await getInvoice(b.id)).lines[0]).toMatchObject({ designation: "Grue", unitPriceHtCents: 100_000 });
     expect(await prisma.product.findUnique({ where: { id: ctx.grue.id } })).toMatchObject({ designation: "Grue", unitPriceHtCents: 100_000 });
   });
@@ -70,7 +72,7 @@ describe("snapshot des prix, du client et de l'entreprise", () => {
 describe("modification tracée", () => {
   it("recalcule les totaux et enregistre avant → après", async () => {
     const inv = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
-    const up = await updateInvoice(inv.id, { ...base(), clientId: ctx.client2.id, issueDate: "2026-03-11", number: inv.number, lines: [grueLine(3000)] }, { id: null, name: "Amie" });
+    const up = await updateInvoice(inv.id, { ...base(), clientId: ctx.client2.id, issueDate: "2026-03-11", number: inv.number, lines: [frozenGrue(3000)] }, { id: null, name: "Amie" });
     expect(up.totalHtCents).toBe(300_000n);
     expect(up.version).toBe(2);
     expect(up.clientName).toBe("Client Deux");
@@ -81,10 +83,24 @@ describe("modification tracée", () => {
     expect(fields.find((c) => c.field === "Date")).toEqual({ field: "Date", before: "2026-03-10", after: "2026-03-11" });
   });
 
+  it("modifier la quantité d'une ancienne facture garde l'ancien prix, même si le produit a changé ou disparu", async () => {
+    const inv = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
+    await prisma.product.update({ where: { id: ctx.grue.id }, data: { unitPriceHtCents: 777_777, designation: "Grue 2027" } });
+    const up = await updateInvoice(inv.id, { ...base(), number: inv.number, lines: [frozenGrue(5000)] }, actor);
+    expect(up.totalHtCents).toBe(500_000n);
+    expect((await getInvoice(inv.id)).lines[0]).toMatchObject({ designation: "Grue", unitPriceHtCents: 100_000 });
+    // Une ligne incomplète n'est jamais complétée avec le produit actuel.
+    await expect(updateInvoice(inv.id, { ...base(), number: inv.number, lines: [grueLine(5000)] }, actor)).rejects.toThrow(/obligatoire/);
+    await prisma.product.delete({ where: { id: ctx.grue.id } });
+    const again = await updateInvoice(inv.id, { ...base(), number: inv.number, lines: [frozenGrue(6000)] }, actor);
+    expect(again.totalHtCents).toBe(600_000n);
+    expect((await getInvoice(inv.id)).lines[0].productId).toBeNull();
+  });
+
   it("garde la copie du client même s'il a été supprimé", async () => {
     const inv = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
     await prisma.client.delete({ where: { id: ctx.client.id } });
-    const up = await updateInvoice(inv.id, { ...base(), clientId: "", number: inv.number, lines: [grueLine(1000)] }, actor);
+    const up = await updateInvoice(inv.id, { ...base(), clientId: "", number: inv.number, lines: [frozenGrue(1000)] }, actor);
     expect(up.clientName).toBe("Client Un");
   });
 });
@@ -109,9 +125,9 @@ describe("numérotation", () => {
 
   it("double clic / accès concurrents : aucun doublon", async () => {
     const res = await Promise.allSettled(Array.from({ length: 5 }, () => createInvoice({ ...base(), lines: [grueLine()] }, actor)));
-    const numbers = res.filter((r) => r.status === "fulfilled").map((r) => (r as PromiseFulfilledResult<{ number: string }>).value.number);
-    expect(new Set(numbers).size).toBe(numbers.length);
-    expect(numbers.length).toBeGreaterThan(0);
+    expect(res.every((r) => r.status === "fulfilled")).toBe(true);
+    const numbers = res.map((r) => (r as PromiseFulfilledResult<{ number: string }>).value.number);
+    expect(new Set(numbers)).toEqual(new Set(["2026_00001", "2026_00002", "2026_00003", "2026_00004", "2026_00005"]));
   });
 
   it("une suppression libère le numéro, il est proposé en premier, et l'audit garde la trace", async () => {
@@ -134,6 +150,19 @@ describe("numérotation", () => {
     const info = await numberingInfo(ctx.company.id, 2026);
     expect(info.free).toEqual(["2026_00001", "2026_00002", "2026_00003", "2026_00004"]);
     expect(info.suggestion).toBe("2026_00001");
+  });
+
+  it("facture déplacée sur une autre année en gardant son numéro : le numéro reste pris", async () => {
+    const a = await createInvoice({ ...base(), lines: [grueLine()] }, actor);
+    await createInvoice({ ...base(), lines: [grueLine()] }, actor);
+    await updateInvoice(a.id, { ...base(), issueDate: "2027-01-02", number: a.number, lines: [frozenGrue()] }, actor);
+    const info = await numberingInfo(ctx.company.id, 2026);
+    expect(info.free).toEqual([]);
+    expect(info.suggestion).toBe("2026_00003");
+    expect((await createInvoice({ ...base(), lines: [grueLine()] }, actor)).number).toBe("2026_00003");
+    // Numéro au format 2026 saisi sur une facture 2027 : pris aussi en compte
+    await createInvoice({ ...base(), issueDate: "2027-02-01", number: "2026_00004", lines: [grueLine()] }, actor);
+    expect((await createInvoice({ ...base(), lines: [grueLine()] }, actor)).number).toBe("2026_00005");
   });
 
   it("le compteur repart à 1 chaque année et respecte la valeur de départ", async () => {
@@ -173,7 +202,7 @@ describe("déclaration", () => {
     await setInvoiceStatus(a.id, "PAYEE", actor);
     d = await getDeclaration({ companyId: ctx.company.id, from: "2026-03-01", to: "2026-03-31" });
     expect(d.rows.find((r) => r.id === a.id)!.modifiedAfterCheck).toBe(false);
-    await updateInvoice(a.id, { ...base(), number: a.number, status: "PAYEE", lines: [grueLine(2000)] }, actor);
+    await updateInvoice(a.id, { ...base(), number: a.number, status: "PAYEE", lines: [frozenGrue(3000)] }, actor);
     d = await getDeclaration({ companyId: ctx.company.id, from: "2026-03-01", to: "2026-03-31" });
     expect(d.rows.find((r) => r.id === a.id)!.modifiedAfterCheck).toBe(true);
     expect(d.modifiedAfterCheck).toBe(1);
