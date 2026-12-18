@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+
 export default function Home() {
-  return <p>Interface en cours de construction (étape 4).</p>;
+  redirect("/factures");
 }
