@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatCents, formatRate, htFromTtc, invoiceTotals, lineTtcCents, parseCents, parseQuantityMilli, roundDiv, ttcFromHt } from "@/lib/money";
 import { amountToWords, integerToWords } from "@/lib/words";
-import { formatInvoiceNumber, freeSeqs, parseInvoiceSeq, suggestSeq } from "@/lib/numbering";
+import { formatInvoiceNumber, freeSeqs, nextCode, parseInvoiceSeq, suggestSeq } from "@/lib/numbering";
 
 describe("calcul des totaux (prix de référence TTC)", () => {
   it("arrondit au demi supérieur", () => {
@@ -81,6 +81,14 @@ describe("numérotation", () => {
     expect(parseInvoiceSeq(cfg, 2026, "2026_042")).toBeNull();
     expect(parseInvoiceSeq(cfg, 2026, "SPECIAL-1")).toBeNull();
   });
+  it("prochain code client / produit avec préfixe", () => {
+    expect(nextCode("C", 5, [])).toBe("C00001");
+    expect(nextCode("C", 5, ["C00009", "C00002", "X00500", "C12A"])).toBe("C00010");
+    expect(nextCode("CL-", 3, ["C00009", "CL-007"])).toBe("CL-008"); // ancien préfixe ignoré
+    expect(nextCode("", 4, ["0012", "P0099"])).toBe("0013");
+    expect(nextCode("P.", 2, ["P.05", "PX05"])).toBe("P.06"); // caractères spéciaux pris littéralement
+  });
+
   it("numéros libres et suggestion", () => {
     expect(freeSeqs(1, 5, [1, 2, 4])).toEqual([3, 5]);
     expect(suggestSeq(1, 5, [1, 2, 4])).toBe(3);

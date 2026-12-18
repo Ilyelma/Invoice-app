@@ -20,7 +20,12 @@ export default function ProductsPage() {
   const act = useAction();
   const defaultRate = taxRates.find((t) => t.isDefault)?.rateBp ?? taxRates[0]?.rateBp ?? 0;
 
-  const openNew = () => setForm({ reference: "", designation: "", unit: "u", price: "", vatRateBp: defaultRate, categoryId: categoryId === "none" ? "" : categoryId, archived: false });
+  const openNew = () => {
+    // Référence proposée avec le préfixe des paramètres (modifiable)
+    api<{ reference: string }>("/products/next-reference").then((r) => setForm((f) => (f && !f.id && !f.reference ? { ...f, reference: r.reference } : f))).catch(() => {});
+    newForm();
+  };
+  const newForm = () => setForm({ reference: "", designation: "", unit: "u", price: "", vatRateBp: defaultRate, categoryId: categoryId === "none" ? "" : categoryId, archived: false });
   const openEdit = (p: Product) => setForm({ ...p, categoryId: p.categoryId ?? "", price: formatCents(p.unitPriceTtcCents).replace(/\u202f/g, "") });
 
   const save = () => act.run(async () => {
