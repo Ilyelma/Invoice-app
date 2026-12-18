@@ -5,7 +5,7 @@ import { AppError } from "./errors";
 import { cents, rateBp, required, taxIds, text } from "./validation";
 import type { Actor } from "./invoices";
 
-const listSchema = z.object({ q: text(100).optional(), archived: z.enum(["0", "1", "all"]).default("0") });
+const listSchema = z.object({ q: text(100).optional(), archived: z.enum(["0", "1", "all"]).default("0"), categoryId: z.string().optional() });
 const archivedWhere = (a: string) => (a === "all" ? undefined : a === "1");
 
 // ── Clients ──
@@ -55,11 +55,11 @@ export async function deleteClient(id: string) {
 // ── Produits (stock illimité) ──
 export const productSchema = z.object({
   reference: required("La référence", 50),
-  designation: required("La désignation", 500),
+  designation: text(500).default(""), // facultative : la référence suffit
   unit: text(20).default("u"),
   unitPriceHtCents: cents,
   vatRateBp: rateBp,
-  category: text(100).default(""),
+  categoryId: z.string().nullish().transform((v) => v || null),
   archived: z.boolean().default(false),
 });
 
@@ -68,9 +68,11 @@ export async function listProducts(raw: unknown) {
   return prisma.product.findMany({
     where: {
       archived: archivedWhere(f.archived),
+      categoryId: f.categoryId === "none" ? null : f.categoryId || undefined,
       OR: f.q ? [{ designation: { contains: f.q, mode: "insensitive" } }, { reference: { contains: f.q, mode: "insensitive" } }] : undefined,
     },
-    orderBy: { reference: "asc" },
+    include: { category: true },
+    orderBy: [{ category: { position: "asc" } }, { reference: "asc" }],
   });
 }
 
@@ -78,6 +80,8 @@ export async function saveProduct(id: string | null, raw: unknown) {
   const data = productSchema.parse(raw);
   if (!(await prisma.taxRate.findUnique({ where: { rateBp: data.vatRateBp } })))
     throw new AppError("Ce taux de TVA n'existe pas dans les paramètres.");
+  if (data.categoryId && !(await prisma.category.findUnique({ where: { id: data.categoryId } })))
+    throw new AppError("Catégorie introuvable.", 404);
   const clash = await prisma.product.findUnique({ where: { reference: data.reference } });
   if (clash && clash.id !== id) throw new AppError(`La référence ${data.reference} existe déjà.`, 409);
   return id ? prisma.product.update({ where: { id }, data }) : prisma.product.create({ data });
@@ -117,4 +121,26 @@ export async function saveTaxRate(id: string | null, raw: unknown) {
     if (data.isDefault) await tx.taxRate.updateMany({ data: { isDefault: false } });
     return id ? tx.taxRate.update({ where: { id }, data }) : tx.taxRate.create({ data });
   });
+}
+
+// ── Catégories de produits (définies dans les paramètres) ──
+export const categorySchema = z.object({ name: required("Le nom", 100), position: z.number().int().min(0).default(0) });
+
+export const listCategories = () =>
+  prisma.category.findMany({ orderBy: [{ position: "asc" }, { name: "asc" }], include: { _count: { select: { products: true } } } });
+
+export async function saveCategory(id: string | null, raw: unknown) {
+  const data = categorySchema.parse(raw);
+  const clash = await prisma.category.findUnique({ where: { name: data.name } });
+  if (clash && clash.id !== id) throw new AppError(`La catégorie « ${data.name} » existe déjà.`, 409);
+  if (id) return prisma.category.update({ where: { id }, data });
+  const last = await prisma.category.aggregate({ _max: { position: true } });
+  return prisma.category.create({ data: { ...data, position: (last._max.position ?? 0) + 1 } });
+}
+
+/** Refusée si des produits l'utilisent : il faut d'abord les déplacer. */
+export async function deleteCategory(id: string) {
+  const n = await prisma.product.count({ where: { categoryId: id } });
+  if (n) throw new AppError(`Impossible de supprimer : ${n} produit(s) utilisent cette catégorie. Changez d'abord leur catégorie.`, 409);
+  await prisma.category.delete({ where: { id } });
 }

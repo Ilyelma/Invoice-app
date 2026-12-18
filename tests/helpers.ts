@@ -5,7 +5,7 @@ export const actor = { id: null, name: "Test" };
 /** Vide toutes les tables puis crée une entreprise, un client, deux produits et les taux. */
 export async function resetDb() {
   await prisma.$executeRawUnsafe(`TRUNCATE "AuditLog","Reconciliation","InvoiceHistory","InvoiceLine","Invoice","NumberSequence",
-    "Product","Client","TaxRate","Company","Session","User" CASCADE`);
+    "Product","Category","Client","TaxRate","Company","Session","User" CASCADE`);
   await prisma.taxRate.createMany({ data: [{ label: "TVA 20 %", rateBp: 2000, isDefault: true }, { label: "TVA 10 %", rateBp: 1000 }] });
   const company = await prisma.company.create({
     data: { name: "ZK", legalName: "ZK SARL", template: "zkmaroc-v1", numberPrefix: "", numberSeparator: "_", seqDigits: 5,

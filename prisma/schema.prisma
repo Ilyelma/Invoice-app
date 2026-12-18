@@ -127,15 +127,24 @@ model Client {
   @@index([name])
 }
 
+// Catégories de produits, définies dans les paramètres.
+model Category {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  position Int       @default(0)
+  products Product[]
+}
+
 // Stock illimité : aucun champ de quantité disponible.
 model Product {
   id               String        @id @default(cuid())
   reference        String        @unique
-  designation      String
+  designation      String        @default("") // peut être vide : la référence suffit alors
   unit             String        @default("u")
   unitPriceHtCents Int
   vatRateBp        Int
-  category         String        @default("")
+  categoryId       String?
+  category         Category?     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   archived         Boolean       @default(false) // archivé = masqué des sélections
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -156,7 +165,7 @@ model Invoice {
   seqPeriod String? // année du compteur ("2026")
 
   issueDate     DateTime      @db.Date
-  status        InvoiceStatus @default(NON_PAYEE)
+  status        InvoiceStatus @default(PAYEE)
   paymentMethod String        @default("")
   notes         String        @default("")
 
