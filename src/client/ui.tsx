@@ -1,4 +1,5 @@
 "use client";
+import { X } from "lucide-react";
 // Petits composants partagés de l'interface.
 import { useEffect, useState, type ReactNode } from "react";
 import { formatCents } from "@/lib/money";
@@ -24,7 +25,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="modal-head"><h2>{title}</h2><button className="btn-ghost" onClick={onClose} aria-label="Fermer">✕</button></div>
+        <div className="modal-head"><h2>{title}</h2><button className="btn-ghost" onClick={onClose} aria-label="Fermer"><X size={16} strokeWidth={1.5} aria-hidden /></button></div>
         {children}
       </div>
     </div>

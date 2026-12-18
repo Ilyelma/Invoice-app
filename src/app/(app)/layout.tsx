@@ -1,4 +1,5 @@
 "use client";
+import { Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -47,7 +48,7 @@ function Shell({ children }: { children: ReactNode }) {
       </aside>
       <div className="main">
         <header className="topbar">
-          <button className="btn-ghost menu-btn" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>
+          <button className="btn-ghost menu-btn" onClick={() => setOpen(!open)} aria-label="Menu"><Menu size={16} strokeWidth={1.5} aria-hidden /></button>
           <span className="company-badge"><span className="dot" />{company.name}</span>
           <GlobalSearch />
         </header>

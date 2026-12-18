@@ -1,4 +1,5 @@
 "use client";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { api, qs } from "@/client/api";
 import { useSession } from "@/client/session";
@@ -26,10 +27,10 @@ export default function ClientsPage() {
         <h1>Clients</h1>
         <span className="muted small">Communs à toutes les entreprises</span>
         <div className="spacer" />
-        {canWrite && <button className="btn" onClick={() => setEdit("new")}>+ Nouveau client</button>}
+        {canWrite && <button className="btn" onClick={() => setEdit("new")}><Plus size={16} strokeWidth={1.5} aria-hidden />Nouveau client</button>}
       </div>
       <div className="toolbar">
-        <input type="search" placeholder="Rechercher (nom, code)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
+        <input type="search" placeholder="Rechercher un client" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
         <select value={archived} onChange={(e) => setArchived(e.target.value as typeof archived)} aria-label="Archivage">
           <option value="0">Actifs</option><option value="1">Archivés</option><option value="all">Tous</option>
         </select>

@@ -116,6 +116,7 @@ describe("tableau de bord et recherche", () => {
     expect(d.previous).toMatchObject({ count: 1, ttcCents: 120_000n });
     expect(d.topClients[0]).toEqual({ clientName: "Client Deux", count: 1, ttcCents: 240_000n });
     expect(d.unpaid.map((i) => i.clientName)).toEqual(["Client Deux"]);
+    expect(d.daily).toEqual([{ date: "2026-03-02", count: 1, ttcCents: 120_000n }, { date: "2026-03-03", count: 1, ttcCents: 240_000n }]);
   });
 
   it("trouve factures (par numéro ou client) et clients", async () => {

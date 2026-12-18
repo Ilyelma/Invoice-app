@@ -1,4 +1,5 @@
 "use client";
+import { ArrowDown, ArrowUp, LayoutGrid, Plus, X } from "lucide-react";
 // Formulaire de création / modification de facture.
 // Raccourcis : Ctrl+K recherche produit · Alt+N ligne libre · Ctrl+Entrée enregistrer.
 import { useRouter } from "next/navigation";
@@ -132,7 +133,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
                   render={(c) => <><span>{c.name}</span><span className="muted small">{c.code} {c.city}</span></>}
                   onPick={(c) => { setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />
               </div>
-              <button type="button" className="btn-secondary" onClick={() => setNewClient(true)} title="Créer un client">+</button>
+              <button type="button" className="btn-secondary" onClick={() => setNewClient(true)} title="Créer un client" aria-label="Créer un client"><Plus size={16} strokeWidth={1.5} aria-hidden /></button>
             </div>
             {editing && !invoice!.clientId && !clientId && <span className="small muted">Client supprimé depuis : ses coordonnées figées sont conservées.</span>}
           </div>
@@ -154,7 +155,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
           </label>
         </div>
         {numbering && numbering.free.length > 0 && (
-          <div className="row" style={{ marginTop: 10 }}>
+          <div className="row" style={{ marginTop: 12 }}>
             <span className="small muted">Numéros libres {year} :</span>
             <div className="chips">
               {numbering.free.slice(0, 30).map((n) => (
@@ -174,8 +175,8 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
               render={(p) => <><span>{p.reference}{p.designation && " · " + p.designation}</span><span className="muted small num"><strong>{formatCents(p.unitPriceTtcCents)} TTC</strong> · {formatCents(htFromTtc(p.unitPriceTtcCents, p.vatRateBp))} HT · {formatRate(p.vatRateBp)}</span></>}
               onPick={addProduct} />
           </div>
-          <button type="button" className="btn-secondary" onClick={addFreeLine}>+ Ligne libre <kbd>Alt</kbd>+<kbd>N</kbd></button>
-          <button type="button" className="btn-secondary" onClick={() => setGrid(true)} title="Remplir les quantités de nombreux produits d'un coup">Saisie par catégorie…</button>
+          <button type="button" className="btn-secondary" onClick={addFreeLine}><Plus size={16} strokeWidth={1.5} aria-hidden />Ligne libre <kbd>Alt</kbd><kbd>N</kbd></button>
+          <button type="button" className="btn-secondary" onClick={() => setGrid(true)} title="Remplir les quantités de nombreux produits d'un coup"><LayoutGrid size={16} strokeWidth={1.5} aria-hidden />Saisie par catégorie</button>
         </div>
         <div className="table-wrap">
           <table className="lines-table">
@@ -196,9 +197,9 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
                   <td className="right muted">{l.unitPriceTtcCents !== null ? <Money cents={Number(htFromTtc(l.unitPriceTtcCents, l.vatRateBp))} /> : "—"}</td>
                   <td className="right"><strong>{l.quantityMilli && l.unitPriceTtcCents !== null ? <Money cents={Number(lineTtcCents(l.quantityMilli, l.unitPriceTtcCents))} /> : "—"}</strong></td>
                   <td className="right" style={{ whiteSpace: "nowrap" }}>
-                    <button type="button" className="btn-ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Monter">↑</button>
-                    <button type="button" className="btn-ghost" disabled={i === lines.length - 1} onClick={() => move(i, 1)} aria-label="Descendre">↓</button>
-                    <button type="button" className="btn-ghost" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label="Supprimer la ligne">✕</button>
+                    <button type="button" className="btn-ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Monter"><ArrowUp size={16} strokeWidth={1.5} aria-hidden /></button>
+                    <button type="button" className="btn-ghost" disabled={i === lines.length - 1} onClick={() => move(i, 1)} aria-label="Descendre"><ArrowDown size={16} strokeWidth={1.5} aria-hidden /></button>
+                    <button type="button" className="btn-ghost" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label="Supprimer la ligne"><X size={16} strokeWidth={1.5} aria-hidden /></button>
                   </td>
                 </tr>
               ))}
@@ -206,7 +207,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
             </tbody>
           </table>
         </div>
-        <p className="muted small" style={{ margin: "6px 0 0" }}>Le prix saisi est le TTC : le total TTC est exactement la somme des lignes, le HT et la TVA en sont déduits. La facture imprimée reste présentée en HT.</p>
+        <p className="muted small" style={{ margin: "8px 0 0" }}>Le prix saisi est le TTC : le total TTC est exactement la somme des lignes, le HT et la TVA en sont déduits. La facture imprimée reste présentée en HT.</p>
         {rates.length > 1 && <div className="alert alert-warn">Une facture ne peut avoir qu'un seul taux de TVA (ici : {rates.map(formatRate).join(" et ")}).</div>}
 
         <div className="row" style={{ alignItems: "flex-start", marginTop: 16 }}>

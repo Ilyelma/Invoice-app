@@ -1,4 +1,5 @@
 "use client";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { InvoiceList } from "@/client/invoice-list";
@@ -11,7 +12,7 @@ export default function InvoicesPage() {
       <div className="page-head">
         <h1>Factures</h1>
         <div className="spacer" />
-        {canWrite && <Link className="btn" href="/factures/nouvelle">+ Nouvelle facture</Link>}
+        {canWrite && <Link className="btn" href="/factures/nouvelle"><Plus size={16} strokeWidth={1.5} aria-hidden />Nouvelle facture</Link>}
       </div>
       <Suspense><InvoiceList key={company.id} mode="factures" /></Suspense>
     </>

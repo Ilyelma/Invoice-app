@@ -52,10 +52,11 @@ export function GlobalSearch() {
   let n = -1;
   return (
     <div className="combo global-search">
-      <input ref={input} type="search" value={q} placeholder="Rechercher une facture ou un client…  ( / )" aria-label="Recherche globale"
+      <input ref={input} type="search" value={q} placeholder="Rechercher une facture ou un client" aria-label="Recherche globale"
         role="combobox" aria-expanded={open && !!res}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={onKey} />
+      {!q && <kbd aria-hidden>/</kbd>}
       {open && res && (
         <ul className="combo-list" role="listbox">
           {res.invoices.length > 0 && <li className="muted small" aria-hidden>Factures · {company.name}</li>}

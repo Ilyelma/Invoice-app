@@ -1,4 +1,5 @@
 "use client";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { api, qs } from "@/client/api";
 import { useSession } from "@/client/session";
@@ -51,10 +52,10 @@ export default function ProductsPage() {
         <span className="muted small">Communs à toutes les entreprises · stock illimité</span>
         <div className="spacer" />
         {canWrite && <button className="btn-secondary" onClick={() => setImporting(true)}>Importer depuis Excel</button>}
-        {canWrite && <button className="btn" onClick={openNew}>+ Nouveau produit</button>}
+        {canWrite && <button className="btn" onClick={openNew}><Plus size={16} strokeWidth={1.5} aria-hidden />Nouveau produit</button>}
       </div>
       <div className="toolbar">
-        <input type="search" placeholder="Rechercher (référence, désignation)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
+        <input type="search" placeholder="Rechercher un produit" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
         <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Catégorie">
           <option value="">Toutes catégories</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
