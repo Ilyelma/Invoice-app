@@ -78,24 +78,36 @@ Les tests utilisent la base `facturation_test`, ou celle donnée par `TEST_DATAB
 - les exports : PDF identique octet pour octet, CSV, ZIP, Excel ;
 - la sauvegarde et la restauration.
 
-## Mise en ligne gratuite
+## Mise en ligne gratuite (Netlify + Neon)
 
-1. **Base de données** : créer un projet gratuit sur [Neon](https://neon.tech) (0,5 Go). Il fournit deux URL : celle avec `-pooler` va dans `DATABASE_URL`, celle sans `-pooler` va dans `DIRECT_URL`.
-2. **Hébergement** : importer le dépôt GitHub sur Netlify ou Vercel. Déclarer les variables `DATABASE_URL` et `DIRECT_URL`. La commande de build `npm run build` suffit.
-   > L'offre gratuite de Vercel (Hobby) est réservée à un usage non commercial ; celle de Netlify accepte l'usage commercial. Cloudflare ne convient pas (l'application lit des polices sur le disque et utilise le moteur natif de Prisma).
-   >
-   > **Non vérifié à ce jour** (documentation inaccessible lors du développement) : Netlify peut demander d'ajouter une cible au moteur Prisma (`binaryTargets` dans `prisma/schema.prisma`), et Neon peut demander `?pgbouncer=true` sur l'URL mutualisée selon la version de Prisma. Suivre les guides « Deploy to Netlify » de Prisma et « Prisma » de Neon au premier déploiement.
-3. **Première mise en place**, depuis votre ordinateur avec les URL Neon dans `.env` :
+Tout se fait depuis le navigateur, sans rien installer. Le fichier `netlify.toml` applique les migrations et, au tout premier déploiement seulement, crée les données de départ et le compte `admin`.
 
-   ```bash
-   npm run db:deploy
-   ```
+1. **Base de données** : créer un compte et un projet gratuit sur [Neon](https://neon.tech) (0,5 Go, région Europe). Dans « Connect », copier deux URL :
+   - l'URL **avec** `-pooler` dans le nom d'hôte, pour `DATABASE_URL` ;
+   - l'URL **sans** `-pooler` (décocher « Connection pooling »), pour `DIRECT_URL`.
+2. **Site** : sur [Netlify](https://app.netlify.com), « Add new site » → « Import an existing project » → GitHub → ce dépôt, en choisissant la branche à publier.
+3. **Variables** : dans « Site configuration » → « Environment variables », ajouter :
+   - `DATABASE_URL` et `DIRECT_URL` (les deux URL Neon) ;
+   - `SEED_ADMIN_PASSWORD` : le mot de passe du compte `admin` créé au premier déploiement (8 caractères minimum).
+4. **Déployer** (« Deploys » → « Trigger deploy »), puis se connecter avec `admin` et ce mot de passe.
 
-   ```bash
-   npm run db:seed
-   ```
+Chaque nouveau commit sur la branche publiée redéploie le site et applique les nouvelles migrations. Les données existantes ne sont jamais réinitialisées : le seed ne fait rien dès qu'un utilisateur existe.
 
-   Relancer `npm run db:deploy` après chaque mise à jour qui contient une nouvelle migration (dossier `prisma/migrations/`).
+> L'offre gratuite de Netlify accepte l'usage commercial (celle de Vercel, non). Les fonctions gratuites sont limitées à une dizaine de secondes : c'est pourquoi un ZIP de PDF est limité à 150 factures.
+>
+> **Non vérifié** (documentation inaccessible pendant le développement) : si la connexion à Neon échoue au premier déploiement avec une erreur de « prepared statement », ajouter `?pgbouncer=true` à la fin de `DATABASE_URL` (ou `&pgbouncer=true` si l'URL contient déjà un `?`).
+
+### Hors Netlify (installation sur un ordinateur)
+
+Avec les URL de la base dans `.env` :
+
+```bash
+npm run db:deploy
+```
+
+```bash
+npm run db:seed
+```
 
 ## Sauvegarde
 

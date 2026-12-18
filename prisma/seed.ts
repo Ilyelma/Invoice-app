@@ -1,12 +1,18 @@
 // Données de départ : l'entreprise ZK MAROC (infos reprises de l'ancienne application),
 // les taux de TVA, et des clients / produits de démonstration fictifs.
-// Lancer avec : npm run db:seed (idempotent : relançable sans doublons)
+// Lancer avec : npm run db:seed (sans effet si un utilisateur existe déjà)
 import { PrismaClient, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
 async function main() {
+  // Exécuté à chaque déploiement Netlify : ne fait rien si la base est déjà initialisée,
+  // pour ne jamais recréer des données supprimées ensuite.
+  if (await prisma.user.count()) {
+    console.log("Base déjà initialisée : seed ignoré.");
+    return;
+  }
   // ── Compte administrateur ──
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || "admin1234";
   await prisma.user.upsert({
