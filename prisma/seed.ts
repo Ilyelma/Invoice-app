@@ -1,4 +1,5 @@
-// Données de démonstration. Toutes fictives.
+// Données de départ : l'entreprise ZK MAROC (infos reprises de l'ancienne application),
+// les taux de TVA, et des clients / produits de démonstration fictifs.
 // Lancer avec : npm run db:seed (idempotent : relançable sans doublons)
 import { PrismaClient, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
@@ -22,40 +23,35 @@ async function main() {
   // ── Taux de TVA (valeurs de départ, modifiables dans les paramètres) ──
   const rates = [
     { label: "TVA 20 %", rateBp: 2000, isDefault: true },
-    { label: "TVA 14 %", rateBp: 1400 },
-    { label: "TVA 10 %", rateBp: 1000 },
-    { label: "TVA 7 %", rateBp: 700 },
-    { label: "Exonéré (0 %)", rateBp: 0 },
+    { label: "TVA 10 % (transport)", rateBp: 1000 },
   ];
   for (const r of rates) {
     await prisma.taxRate.upsert({ where: { rateBp: r.rateBp }, update: {}, create: r });
   }
 
-  // ── Entreprise de démonstration ──
-  const existing = await prisma.company.findFirst({ where: { name: "Entreprise Démo" } });
+  // ── Entreprise ZK MAROC ──
+  const existing = await prisma.company.findFirst({ where: { name: "ZK MAROC" } });
   if (!existing) {
     await prisma.company.create({
       data: {
-        name: "Entreprise Démo",
-        legalName: "ENTREPRISE DÉMO SARL",
-        address: "12 rue de l'Exemple",
-        city: "Casablanca",
-        email: "contact@exemple.test",
-        phone: "+212 5 00 00 00 00",
+        name: "ZK MAROC",
+        legalName: "ZK MAROC",
+        address: "29 RUE MOHAMED EL BAAMRANI RES SARA 2 ETG 2 N° 206",
+        city: "CASABLANCA",
+        email: "zkmaroc@outlook.fr",
         taxIds: [
-          { label: "RC", value: "000000" },
-          { label: "IF", value: "00000000" },
-          { label: "ICE", value: "000000000000000" },
+          { label: "RC", value: "703181" },
+          { label: "IF", value: "68812554" },
+          { label: "TP", value: "32302276" },
+          { label: "ICE", value: "003842605000089" },
         ],
-        bankDetails: "Banque Exemple — RIB 000 000 0000000000000000 00",
-        legalMentions: "Société à responsabilité limitée au capital de 100 000 DH.",
-        color: "#1f4e79",
-        template: "classique",
+        color: "#C8A84B",
+        template: "zkmaroc-v1",
         currencyCode: "MAD",
         currencyLabel: "DH",
-        numberFormat: "FA-{YYYY}-{SEQ}",
-        seqDigits: 4,
-        seqResetYearly: true,
+        numberPrefix: "",
+        numberSeparator: "_",
+        seqDigits: 5,
       },
     });
   }
@@ -82,7 +78,7 @@ async function main() {
     { reference: "P0003", designation: "Location grue mobile 100 t", unit: "jour", unitPriceHtCents: 17_166_667, vatRateBp: 2000, category: "Levage" },
     { reference: "P0004", designation: "Location groupe électrogène", unit: "jour", unitPriceHtCents: 1_550_000, vatRateBp: 2000, category: "Équipements" },
     { reference: "P0005", designation: "Main d'œuvre", unit: "h", unitPriceHtCents: 15_000, vatRateBp: 2000, category: "Main d'œuvre" },
-    { reference: "P0006", designation: "Transport de matériaux", unit: "voyage", unitPriceHtCents: 120_000, vatRateBp: 1400, category: "Transport" },
+    { reference: "P0006", designation: "Transport de matériaux", unit: "voyage", unitPriceHtCents: 120_000, vatRateBp: 1000, category: "Transport" },
   ];
   for (const p of products) {
     await prisma.product.upsert({ where: { reference: p.reference }, update: {}, create: p });
