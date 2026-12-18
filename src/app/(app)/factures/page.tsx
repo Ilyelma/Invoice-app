@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Suspense } from "react";
 import { InvoiceList } from "@/client/invoice-list";
 import { useSession } from "@/client/session";
 
@@ -12,7 +13,7 @@ export default function InvoicesPage() {
         <div className="spacer" />
         {canWrite && <Link className="btn" href="/factures/nouvelle">+ Nouvelle facture</Link>}
       </div>
-      <InvoiceList key={company.id} mode="factures" />
+      <Suspense><InvoiceList key={company.id} mode="factures" /></Suspense>
     </>
   );
 }

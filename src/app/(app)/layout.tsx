@@ -5,8 +5,10 @@ import { useState, type ReactNode } from "react";
 import { SessionProvider, useSession } from "@/client/session";
 import { api } from "@/client/api";
 import { ROLE_LABEL } from "@/client/types";
+import { GlobalSearch } from "@/client/global-search";
 
 const NAV = [
+  { href: "/tableau-de-bord", label: "Tableau de bord" },
   { href: "/factures/nouvelle", label: "Nouvelle facture", write: true },
   { href: "/factures", label: "Factures" },
   { href: "/archive", label: "Archive" },
@@ -47,6 +49,7 @@ function Shell({ children }: { children: ReactNode }) {
         <header className="topbar">
           <button className="btn-ghost menu-btn" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>
           <span className="company-badge"><span className="dot" />{company.name}</span>
+          <GlobalSearch />
         </header>
         <main className="content">{children}</main>
       </div>

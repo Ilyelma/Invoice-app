@@ -9,7 +9,8 @@ export type Company = {
   currencyCode: string; currencyLabel: string; numberPrefix: string; numberSeparator: string; seqDigits: number; archived: boolean;
 };
 export type Client = { id: string; code: string; name: string; kind: string; taxIds: TaxId[]; address: string; city: string; email: string; phone: string; notes: string; archived: boolean };
-export type Product = { id: string; reference: string; designation: string; unit: string; unitPriceHtCents: number; vatRateBp: number; category: string; archived: boolean };
+export type Category = { id: string; name: string; position: number; _count?: { products: number } };
+export type Product = { id: string; reference: string; designation: string; unit: string; unitPriceHtCents: number; vatRateBp: number; categoryId: string | null; category?: Category | null; archived: boolean };
 export type TaxRate = { id: string; label: string; rateBp: number; isDefault: boolean; active: boolean };
 export type Status = "NON_PAYEE" | "PAYEE";
 

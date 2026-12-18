@@ -68,16 +68,17 @@ async function resolveLines(tx: Tx, lines: z.infer<typeof lineSchema>[], frozen 
     const p = l.productId ? products.get(l.productId) : undefined;
     if (l.productId && !p && !frozen) throw new AppError(`Ligne ${i + 1} : produit introuvable.`, 404);
     const src = frozen ? undefined : p;
-    const designation = l.designation || src?.designation;
+    const designation = l.designation || src?.designation || "";
+    const reference = l.reference ?? src?.reference ?? "";
     const unitPriceHtCents = l.unitPriceHtCents ?? src?.unitPriceHtCents;
     const vatRateBp = l.vatRateBp ?? src?.vatRateBp;
-    if (!designation) throw new AppError(`Ligne ${i + 1} : la désignation est obligatoire.`);
+    if (!designation && !reference) throw new AppError(`Ligne ${i + 1} : une référence ou une désignation est obligatoire.`);
     if (unitPriceHtCents === undefined) throw new AppError(`Ligne ${i + 1} : le prix unitaire HT est obligatoire.`);
     if (vatRateBp === undefined) throw new AppError(`Ligne ${i + 1} : le taux de TVA est obligatoire.`);
     return {
       position: i + 1,
       productId: p?.id ?? null,
-      reference: l.reference ?? src?.reference ?? "",
+      reference,
       designation,
       unit: l.unit ?? src?.unit ?? "",
       quantityMilli: l.quantityMilli,
@@ -174,7 +175,7 @@ export async function createInvoice(raw: InvoiceInput, actor: Actor) {
         const invoice = await tx.invoice.create({
           data: {
             companyId: company.id, number, seq, seqPeriod: seq ? String(year) : null,
-            issueDate: toDate(input.issueDate), status: input.status ?? "NON_PAYEE",
+            issueDate: toDate(input.issueDate), status: input.status ?? "PAYEE",
             paymentMethod: input.paymentMethod, notes: input.notes,
             clientId: input.clientId, clientSnapshot: client, clientName: client.name,
             companySnapshot: companySnapshot(company),
@@ -201,8 +202,8 @@ export async function createInvoice(raw: InvoiceInput, actor: Actor) {
 
 const STATUS_LABEL: Record<InvoiceStatus, string> = { NON_PAYEE: "Non payée", PAYEE: "Payée" };
 
-const linesText = (ls: { designation: string; quantityMilli: number; unit: string; unitPriceHtCents: number; vatRateBp: number }[]) =>
-  ls.map((l) => `${l.designation} — ${formatQuantity(l.quantityMilli)} ${l.unit} × ${formatCents(l.unitPriceHtCents)} HT, TVA ${formatRate(l.vatRateBp)}`.replace(/\s+/g, " ")).join("\n");
+const linesText = (ls: { reference: string; designation: string; quantityMilli: number; unit: string; unitPriceHtCents: number; vatRateBp: number }[]) =>
+  ls.map((l) => `${l.designation || l.reference || "—"} — ${formatQuantity(l.quantityMilli)} ${l.unit} × ${formatCents(l.unitPriceHtCents)} HT, TVA ${formatRate(l.vatRateBp)}`.replace(/\s+/g, " ")).join("\n");
 
 export async function updateInvoice(id: string, raw: InvoiceInput, actor: Actor) {
   const input = invoiceInputSchema.parse(raw);
@@ -306,6 +307,8 @@ export const invoiceFilterSchema = z.object({
   status: z.enum(["NON_PAYEE", "PAYEE"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   perPage: z.coerce.number().int().min(1).max(500).default(50),
+  sort: z.enum(["number", "issueDate", "clientName", "totalHtCents", "totalVatCents", "totalTtcCents", "status", "paymentMethod"]).default("issueDate"),
+  dir: z.enum(["asc", "desc"]).default("desc"),
 });
 
 export function invoiceWhere(f: z.infer<typeof invoiceFilterSchema>): Prisma.InvoiceWhereInput {
@@ -326,7 +329,7 @@ export async function listInvoices(raw: unknown) {
   const where = invoiceWhere(f);
   const [items, total] = await Promise.all([
     prisma.invoice.findMany({
-      where, orderBy: [{ issueDate: "desc" }, { number: "desc" }],
+      where, orderBy: [{ [f.sort]: f.dir }, { number: f.dir }],
       skip: (f.page - 1) * f.perPage, take: f.perPage,
       include: { reconciliation: true },
     }),

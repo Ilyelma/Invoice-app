@@ -60,3 +60,9 @@ function parseScaled(input: string, decimals: number): number | null {
   const v = Number(m[1]) * 10 ** decimals + Number((m[2] || "").padEnd(decimals, "0"));
   return Number.isSafeInteger(v) ? v : null;
 }
+
+/** Prix TTC d'un montant HT pour un taux donné (affichage ; la facture calcule la TVA sur le total HT). */
+export const ttcCents = (htCents: number | bigint, rateBp: number) => {
+  const ht = BigInt(htCents);
+  return ht + roundDiv(ht * BigInt(rateBp), 10000n);
+};

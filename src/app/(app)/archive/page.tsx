@@ -1,5 +1,6 @@
 "use client";
 import { api, qs } from "@/client/api";
+import { Suspense } from "react";
 import { InvoiceList } from "@/client/invoice-list";
 import { useSession } from "@/client/session";
 import { ErrorBox, Money, frDate, frDateTime, useLoad } from "@/client/ui";
@@ -11,7 +12,7 @@ export default function ArchivePage() {
         <h1>Archive</h1>
         <span className="muted small">Factures telles qu'elles ont été enregistrées, prix figés · lecture seule</span>
       </div>
-      <InvoiceList mode="archive" />
+      <Suspense><InvoiceList mode="archive" /></Suspense>
       <DeletedInvoices />
     </>
   );

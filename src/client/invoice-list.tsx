@@ -1,10 +1,25 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { api, qs } from "./api";
 import { useSession } from "./session";
 import { ErrorBox, Money, PeriodPicker, currentMonthPeriod, frDate, periodRange, useLoad, type PeriodKind } from "./ui";
 import { STATUS_LABEL, type Invoice } from "./types";
+
+type Col = { key: string; label: string; sort?: string; right?: boolean; cell: (i: Invoice, cur: string) => React.ReactNode };
+const COLUMNS: Col[] = [
+  { key: "number", label: "Numéro", sort: "number", cell: (i) => <Link href={`/factures/${i.id}`}><strong>{i.number}</strong></Link> },
+  { key: "date", label: "Date", sort: "issueDate", cell: (i) => frDate(i.issueDate) },
+  { key: "client", label: "Client", sort: "clientName", cell: (i) => i.clientName },
+  { key: "ht", label: "Total HT", sort: "totalHtCents", right: true, cell: (i) => <Money cents={i.totalHtCents} /> },
+  { key: "tva", label: "TVA", sort: "totalVatCents", right: true, cell: (i) => <Money cents={i.totalVatCents} /> },
+  { key: "ttc", label: "Total TTC", sort: "totalTtcCents", right: true, cell: (i, cur) => <Money cents={i.totalTtcCents} label={cur} /> },
+  { key: "status", label: "Statut", sort: "status", cell: (i) => <span className={"badge " + (i.status === "PAYEE" ? "ok" : "no")}>{STATUS_LABEL[i.status]}</span> },
+  { key: "payment", label: "Paiement", sort: "paymentMethod", cell: (i) => i.paymentMethod },
+];
+const COLS_KEY = "colonnes-factures"; // choix propre à chaque appareil
+const DEFAULT_HIDDEN = ["payment"];
 
 type List = { items: Invoice[]; total: number; page: number; perPage: number };
 
@@ -21,9 +36,25 @@ export function InvoiceList({ mode }: { mode: "factures" | "archive" }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState({ by: "issueDate", dir: "desc" as "asc" | "desc" });
+  const [hidden, setHidden] = useState<string[]>(DEFAULT_HIDDEN);
+  const [showCols, setShowCols] = useState(false);
+  // Lien depuis la recherche globale : /factures?client=<id>
+  const clientId = useSearchParams().get("client") ?? "";
+  const router = useRouter();
+  useEffect(() => { setPage(1); }, [clientId]);
+  useEffect(() => {
+    try { const h = localStorage.getItem(COLS_KEY); if (h) setHidden(JSON.parse(h)); } catch {}
+  }, []);
+  const toggleCol = (k: string) => {
+    const h = hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k];
+    setHidden(h); localStorage.setItem(COLS_KEY, JSON.stringify(h));
+  };
+  const sortBy = (by: string) => { setSort((s) => ({ by, dir: s.by === by && s.dir === "asc" ? "desc" : "asc" })); setPage(1); };
+  const cols = COLUMNS.filter((c) => !hidden.includes(c.key));
   const { from, to } = periodRange(period.kind, period.year, period.index, period.from, period.to);
-  const filters = { companyId: cid, from, to, q, status };
-  const { data, error } = useLoad(() => api<List>("/invoices" + qs({ ...filters, page, perPage: 50 })), [cid, from, to, q, status, page]);
+  const filters = { companyId: cid, from, to, q, status, clientId };
+  const { data, error } = useLoad(() => api<List>("/invoices" + qs({ ...filters, page, perPage: 50, sort: sort.by, dir: sort.dir })), [cid, from, to, q, status, clientId, page, sort.by, sort.dir]);
   const reset = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1); };
   const pages = data ? Math.max(1, Math.ceil(data.total / data.perPage)) : 1;
   const cur = companies.find((c) => c.id === cid)?.currencyLabel ?? "";
@@ -42,6 +73,23 @@ export function InvoiceList({ mode }: { mode: "factures" | "archive" }) {
           <option value="">Tous statuts</option>
           {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
+        {clientId && (
+          <button className="chip" onClick={() => router.replace(window.location.pathname)}>
+            Client : {data?.items[0]?.clientName ?? "…"} ✕
+          </button>
+        )}
+        <div className="combo">
+          <button className="btn-secondary" onClick={() => setShowCols(!showCols)} aria-expanded={showCols}>Colonnes</button>
+          {showCols && (
+            <div className="combo-list" style={{ minWidth: 180 }} onMouseLeave={() => setShowCols(false)}>
+              {COLUMNS.map((c) => (
+                <label key={c.key} className="check" style={{ padding: "4px 6px" }}>
+                  <input type="checkbox" checked={!hidden.includes(c.key)} disabled={c.key === "number"} onChange={() => toggleCol(c.key)} /> {c.label}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
         {mode === "archive" && (
           <>
             <div className="spacer" />
@@ -53,21 +101,26 @@ export function InvoiceList({ mode }: { mode: "factures" | "archive" }) {
       <ErrorBox error={error} />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Numéro</th><th>Date</th><th>Client</th><th className="right">Total HT</th><th className="right">TVA</th><th className="right">Total TTC</th><th>Statut</th><th /></tr></thead>
+          <thead>
+            <tr>
+              {cols.map((c) => (
+                <th key={c.key} className={c.right ? "right" : ""} aria-sort={sort.by === c.sort ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+                  <button className="th-sort" onClick={() => c.sort && sortBy(c.sort)}>
+                    {c.label}{sort.by === c.sort ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}
+                  </button>
+                </th>
+              ))}
+              <th />
+            </tr>
+          </thead>
           <tbody>
             {data?.items.map((i) => (
               <tr key={i.id}>
-                <td><Link href={`/factures/${i.id}`}><strong>{i.number}</strong></Link></td>
-                <td>{frDate(i.issueDate)}</td>
-                <td>{i.clientName}</td>
-                <td className="right"><Money cents={i.totalHtCents} /></td>
-                <td className="right"><Money cents={i.totalVatCents} /></td>
-                <td className="right"><Money cents={i.totalTtcCents} label={cur} /></td>
-                <td><span className={"badge " + (i.status === "PAYEE" ? "ok" : "no")}>{STATUS_LABEL[i.status]}</span></td>
+                {cols.map((c) => <td key={c.key} className={c.right ? "right" : ""}>{c.cell(i, cur)}</td>)}
                 <td className="right"><a className="btn-ghost" href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noreferrer">PDF</a></td>
               </tr>
             ))}
-            {data?.items.length === 0 && <tr><td colSpan={8} className="muted">Aucune facture pour ces critères.</td></tr>}
+            {data?.items.length === 0 && <tr><td colSpan={cols.length + 1} className="muted">Aucune facture pour ces critères.</td></tr>}
           </tbody>
         </table>
       </div>

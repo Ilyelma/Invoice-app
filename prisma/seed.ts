@@ -86,8 +86,11 @@ async function main() {
     { reference: "P0005", designation: "Main d'œuvre", unit: "h", unitPriceHtCents: 15_000, vatRateBp: 2000, category: "Main d'œuvre" },
     { reference: "P0006", designation: "Transport de matériaux", unit: "voyage", unitPriceHtCents: 120_000, vatRateBp: 1000, category: "Transport" },
   ];
-  for (const p of products) {
-    await prisma.product.upsert({ where: { reference: p.reference }, update: {}, create: p });
+  const names = [...new Set(products.map((p) => p.category))];
+  for (const [i, name] of names.entries()) await prisma.category.create({ data: { name, position: i + 1 } });
+  const cats = new Map((await prisma.category.findMany()).map((c) => [c.name, c.id]));
+  for (const { category, ...p } of products) {
+    await prisma.product.create({ data: { ...p, categoryId: cats.get(category) } });
   }
 
   console.log(`Seed terminé. Connexion : admin / ${process.env.SEED_ADMIN_PASSWORD ? "(SEED_ADMIN_PASSWORD)" : adminPassword}`);

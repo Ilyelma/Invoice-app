@@ -14,7 +14,7 @@ export default function LoginPage() {
     setBusy(true); setError("");
     try {
       await api("/auth/login", { body: { login, password } });
-      window.location.href = "/factures";
+      window.location.href = "/tableau-de-bord";
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

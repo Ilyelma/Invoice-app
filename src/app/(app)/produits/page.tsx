@@ -4,29 +4,30 @@ import { api, qs } from "@/client/api";
 import { useSession } from "@/client/session";
 import { ErrorBox, Modal, Money, useAction, useLoad } from "@/client/ui";
 import type { Product } from "@/client/types";
-import { formatCents, formatRate, parseCents } from "@/lib/money";
+import { formatCents, formatRate, parseCents, ttcCents } from "@/lib/money";
 
-type Form = { id?: string; reference: string; designation: string; unit: string; price: string; vatRateBp: number; category: string; archived: boolean };
+type Form = { id?: string; reference: string; designation: string; unit: string; price: string; vatRateBp: number; categoryId: string; archived: boolean };
 
 export default function ProductsPage() {
-  const { canWrite, taxRates } = useSession();
+  const { canWrite, taxRates, categories } = useSession();
   const [q, setQ] = useState("");
   const [archived, setArchived] = useState<"0" | "1" | "all">("0");
-  const { data, error, reload } = useLoad(() => api<Product[]>("/products" + qs({ q, archived })), [q, archived]);
+  const [categoryId, setCategoryId] = useState("");
+  const { data, error, reload } = useLoad(() => api<Product[]>("/products" + qs({ q, archived, categoryId })), [q, archived, categoryId]);
   const [form, setForm] = useState<Form | null>(null);
+  const [importing, setImporting] = useState(false);
   const act = useAction();
   const defaultRate = taxRates.find((t) => t.isDefault)?.rateBp ?? taxRates[0]?.rateBp ?? 0;
 
-  const openNew = () => setForm({ reference: "", designation: "", unit: "u", price: "", vatRateBp: defaultRate, category: "", archived: false });
-  const openEdit = (p: Product) => setForm({ ...p, price: formatCents(p.unitPriceHtCents).replace(/\u202f/g, "") });
+  const openNew = () => setForm({ reference: "", designation: "", unit: "u", price: "", vatRateBp: defaultRate, categoryId: categoryId === "none" ? "" : categoryId, archived: false });
+  const openEdit = (p: Product) => setForm({ ...p, categoryId: p.categoryId ?? "", price: formatCents(p.unitPriceHtCents).replace(/\u202f/g, "") });
 
   const save = () => act.run(async () => {
     const f = form!;
     const unitPriceHtCents = parseCents(f.price);
     if (!f.reference.trim()) throw new Error("La référence est obligatoire.");
-    if (!f.designation.trim()) throw new Error("La désignation est obligatoire.");
     if (unitPriceHtCents === null) throw new Error("Prix HT invalide (ex. 1 250,00).");
-    const body = { reference: f.reference, designation: f.designation, unit: f.unit, unitPriceHtCents, vatRateBp: f.vatRateBp, category: f.category, archived: f.archived };
+    const body = { reference: f.reference, designation: f.designation, unit: f.unit, unitPriceHtCents, vatRateBp: f.vatRateBp, categoryId: f.categoryId || null, archived: f.archived };
     await api(f.id ? `/products/${f.id}` : "/products", { method: f.id ? "PUT" : "POST", body });
     setForm(null); reload();
   });
@@ -37,21 +38,28 @@ export default function ProductsPage() {
   });
 
   const remove = (p: Product) => act.run(async () => {
-    if (!confirm(`Supprimer définitivement le produit ${p.reference} « ${p.designation} » ?\nLes factures existantes ne changent pas. Pour seulement le masquer, utilisez « Archiver ».`)) return;
+    if (!confirm(`Supprimer définitivement le produit ${p.reference} ${p.designation ? `« ${p.designation} »` : ""} ?\nLes factures existantes ne changent pas. Pour seulement le masquer, utilisez « Archiver ».`)) return;
     await api(`/products/${p.id}`, { method: "DELETE" });
     reload();
   });
 
+  const formPrice = form ? parseCents(form.price) : null;
   return (
     <>
       <div className="page-head">
         <h1>Produits</h1>
         <span className="muted small">Communs à toutes les entreprises · stock illimité</span>
         <div className="spacer" />
+        {canWrite && <button className="btn-secondary" onClick={() => setImporting(true)}>Importer depuis Excel</button>}
         {canWrite && <button className="btn" onClick={openNew}>+ Nouveau produit</button>}
       </div>
       <div className="toolbar">
         <input type="search" placeholder="Rechercher (référence, désignation)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
+        <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Catégorie">
+          <option value="">Toutes catégories</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <option value="none">Sans catégorie</option>
+        </select>
         <select value={archived} onChange={(e) => setArchived(e.target.value as typeof archived)} aria-label="Archivage">
           <option value="0">Actifs</option><option value="1">Archivés</option><option value="all">Tous</option>
         </select>
@@ -59,16 +67,17 @@ export default function ProductsPage() {
       <ErrorBox error={error || act.error} />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th>Unité</th><th className="right">Prix HT</th><th className="right">TVA</th><th /></tr></thead>
+          <thead><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th>Unité</th><th className="right">Prix HT</th><th className="right">TVA</th><th className="right">Prix TTC</th><th /></tr></thead>
           <tbody>
             {data?.map((p) => (
               <tr key={p.id} className={p.archived ? "archived" : ""}>
                 <td>{p.reference}</td>
-                <td>{p.designation}{p.archived && <> <span className="badge">archivé</span></>}</td>
-                <td>{p.category}</td>
+                <td>{p.designation || <span className="muted">—</span>}{p.archived && <> <span className="badge">archivé</span></>}</td>
+                <td>{p.category?.name}</td>
                 <td>{p.unit}</td>
                 <td className="right"><Money cents={p.unitPriceHtCents} /></td>
                 <td className="right">{formatRate(p.vatRateBp)}</td>
+                <td className="right"><strong><Money cents={Number(ttcCents(p.unitPriceHtCents, p.vatRateBp))} /></strong></td>
                 <td className="right">
                   {canWrite && <div className="row" style={{ justifyContent: "flex-end" }}>
                     <button className="btn-ghost" onClick={() => openEdit(p)}>Modifier</button>
@@ -78,7 +87,7 @@ export default function ProductsPage() {
                 </td>
               </tr>
             ))}
-            {data?.length === 0 && <tr><td colSpan={7} className="muted">Aucun produit.</td></tr>}
+            {data?.length === 0 && <tr><td colSpan={8} className="muted">Aucun produit.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -89,15 +98,22 @@ export default function ProductsPage() {
             <div className="grid">
               <label>Référence *<input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} autoFocus /></label>
               <label>Unité<input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="u, jour, h, voyage…" /></label>
-              <label className="wide">Désignation *<input value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></label>
-              <label>Prix unitaire HT *<input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="0,00" aria-invalid={!!form.price && parseCents(form.price) === null} /></label>
+              <label className="wide">Désignation (facultative)<input value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></label>
+              <label>Prix unitaire HT *<input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="0,00" aria-invalid={!!form.price && formPrice === null} /></label>
               <label>TVA par défaut
                 <select value={form.vatRateBp} onChange={(e) => setForm({ ...form, vatRateBp: +e.target.value })}>
                   {taxRates.filter((t) => t.active || t.rateBp === form.vatRateBp).map((t) => <option key={t.id} value={t.rateBp}>{t.label}</option>)}
                 </select>
               </label>
-              <label>Catégorie<input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
+              <label>Catégorie
+                <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}>
+                  <option value="">— Sans catégorie —</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </label>
+              <div className="small" style={{ alignSelf: "end" }}>Prix TTC : <strong>{formPrice === null ? "—" : formatCents(ttcCents(formPrice, form.vatRateBp))}</strong></div>
             </div>
+            {!categories.length && <p className="muted small">Les catégories se créent dans Paramètres → Catégories de produits.</p>}
             {form.id && <p className="muted small">Modifier ce produit ne change aucune facture déjà enregistrée.</p>}
             <ErrorBox error={act.error} />
             <div className="modal-actions">
@@ -107,6 +123,70 @@ export default function ProductsPage() {
           </form>
         </Modal>
       )}
+      {importing && <ImportModal onClose={() => setImporting(false)} onDone={() => { setImporting(false); reload(); }} />}
     </>
+  );
+}
+
+type Report = {
+  columns: Record<string, string>; created: number; updated: number; categoriesCreated: string[];
+  errors: { row: number; message: string }[];
+  preview: { row: number; reference: string; designation: string; unitPriceHtCents: number; vatRateBp: number; category: string; action: string }[];
+};
+const FIELD_LABEL: Record<string, string> = { reference: "Référence", designation: "Désignation", unit: "Unité", ht: "Prix HT", ttc: "Prix TTC (converti en HT)", vat: "TVA", category: "Catégorie" };
+
+function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { reload } = useSession();
+  const [file, setFile] = useState<File | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  const act = useAction();
+  const send = (f: File, apply: boolean) => act.run(async () => {
+    const form = new FormData();
+    form.append("file", f);
+    const r = await api<Report>("/products/import" + (apply ? "?apply=1" : ""), { method: "POST", form });
+    if (apply) { await reload(); onDone(); } else setReport(r);
+  });
+
+  return (
+    <Modal title="Importer des produits" onClose={onClose}>
+      <p className="small muted">
+        Fichier <strong>.xlsx</strong> ou <strong>.csv</strong> (les anciens .xls doivent être réenregistrés en .xlsx). Première ligne = intitulés :
+        Référence, Désignation, Unité, Prix HT <em>ou</em> Prix TTC, TVA, Catégorie. Une référence existante est mise à jour ; sans référence, une est créée (P0001…).
+        Les factures déjà émises ne changent pas.
+      </p>
+      <input type="file" accept=".xlsx,.csv" onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setReport(null); if (f) send(f, false); }} />
+      <ErrorBox error={act.error} />
+      {report && (
+        <>
+          <p className="small">Colonnes reconnues : {Object.entries(report.columns).map(([h, f]) => `« ${h} » → ${FIELD_LABEL[f]}`).join(" · ")}</p>
+          <div className="row">
+            <span className="badge ok">{report.created} à créer</span>
+            <span className="badge">{report.updated} à mettre à jour</span>
+            {report.errors.length > 0 && <span className="badge alert">{report.errors.length} ligne(s) ignorée(s)</span>}
+            {report.categoriesCreated.length > 0 && <span className="badge">Nouvelles catégories : {report.categoriesCreated.join(", ")}</span>}
+          </div>
+          {report.errors.length > 0 && (
+            <ul className="small" style={{ color: "var(--danger)" }}>{report.errors.slice(0, 20).map((e) => <li key={e.row}>Ligne {e.row} : {e.message}</li>)}</ul>
+          )}
+          <div className="table-wrap" style={{ maxHeight: 260, overflow: "auto", marginTop: 8 }}>
+            <table>
+              <thead><tr><th>Ligne</th><th>Réf.</th><th>Désignation</th><th className="right">HT</th><th>TVA</th><th>Catégorie</th><th>Action</th></tr></thead>
+              <tbody>
+                {report.preview.slice(0, 200).map((p) => (
+                  <tr key={p.row}><td>{p.row}</td><td>{p.reference}</td><td>{p.designation}</td><td className="right"><Money cents={p.unitPriceHtCents} /></td>
+                    <td>{formatRate(p.vatRateBp)}</td><td>{p.category}</td><td className="small">{p.action}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <div className="modal-actions">
+        <button className="btn-secondary" onClick={onClose}>Annuler</button>
+        <button className="btn" disabled={!report || act.busy || report.created + report.updated === 0} onClick={() => file && send(file, true)}>
+          Importer {report ? report.created + report.updated : ""} produit(s)
+        </button>
+      </div>
+    </Modal>
   );
 }
