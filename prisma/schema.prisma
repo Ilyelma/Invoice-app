@@ -128,6 +128,16 @@ model Client {
   @@index([name])
 }
 
+// Réglages communs à toute l'installation (une seule ligne, id = 1).
+// Préfixes des codes générés automatiquement ; les codes déjà attribués ne changent pas.
+model AppSettings {
+  id            Int    @id @default(1)
+  clientPrefix  String @default("C")
+  clientDigits  Int    @default(5)
+  productPrefix String @default("P")
+  productDigits Int    @default(4)
+}
+
 // Catégories de produits, définies dans les paramètres.
 model Category {
   id       String    @id @default(cuid())
