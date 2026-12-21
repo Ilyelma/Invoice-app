@@ -73,14 +73,13 @@ export default function ProductsPage() {
       <ErrorBox error={error || act.error} />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th>Unité</th><th className="right">Prix TTC</th><th className="right">TVA</th><th className="right">Prix HT</th><th /></tr></thead>
+          <thead><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th className="right">Prix TTC</th><th className="right">TVA</th><th className="right">Prix HT</th><th /></tr></thead>
           <tbody>
             {data?.map((p) => (
               <tr key={p.id} className={p.archived ? "archived" : ""}>
                 <td>{p.reference}</td>
                 <td>{p.designation || <span className="muted">—</span>}{p.archived && <> <span className="badge">archivé</span></>}</td>
                 <td>{p.category?.name}</td>
-                <td>{p.unit}</td>
                 <td className="right"><strong><Money cents={p.unitPriceTtcCents} /></strong></td>
                 <td className="right">{formatRate(p.vatRateBp)}</td>
                 <td className="right muted"><Money cents={Number(htFromTtc(p.unitPriceTtcCents, p.vatRateBp))} /></td>
@@ -93,7 +92,7 @@ export default function ProductsPage() {
                 </td>
               </tr>
             ))}
-            {data?.length === 0 && <tr><td colSpan={8} className="muted">Aucun produit.</td></tr>}
+            {data?.length === 0 && <tr><td colSpan={7} className="muted">Aucun produit.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -103,7 +102,6 @@ export default function ProductsPage() {
           <form onSubmit={(e) => { e.preventDefault(); save(); }}>
             <div className="grid">
               <label>Référence *<input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} autoFocus /></label>
-              <label>Unité<input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="u, jour, h, voyage…" /></label>
               <label className="wide">Désignation (facultative)<input value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></label>
               <label>Prix unitaire TTC *<input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="0,00" aria-invalid={!!form.price && formPrice === null} /></label>
               <label>TVA par défaut
@@ -157,7 +155,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
     <Modal title="Importer des produits" onClose={onClose}>
       <p className="small muted">
         Fichier <strong>.xlsx</strong> ou <strong>.csv</strong> (les anciens .xls doivent être réenregistrés en .xlsx). Première ligne = intitulés :
-        Référence, Désignation, Unité, Prix TTC <em>ou</em> Prix HT (converti en TTC), TVA, Catégorie. Une référence existante est mise à jour ; sans référence, une est créée (P0001…).
+        Référence, Désignation, Prix TTC <em>ou</em> Prix HT (converti en TTC), TVA, Catégorie. Une référence existante est mise à jour ; sans référence, une est créée (P0001…).
         Les factures déjà émises ne changent pas.
       </p>
       <input type="file" accept=".xlsx,.csv" onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setReport(null); if (f) send(f, false); }} />

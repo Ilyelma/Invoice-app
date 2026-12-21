@@ -191,14 +191,13 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
         </div>
         <div className="table-wrap">
           <table className="lines-table">
-            <thead><tr><th style={{ width: 90 }}>Réf.</th><th>Désignation</th><th style={{ width: 80 }}>Qté</th><th style={{ width: 80 }}>Unité</th><th style={{ width: 120 }}>PU TTC</th><th style={{ width: 90 }}>TVA</th><th className="right" style={{ width: 110 }}>PU HT</th><th className="right" style={{ width: 120 }}>Total TTC</th><th style={{ width: 90 }} /></tr></thead>
+            <thead><tr><th style={{ width: 90 }}>Réf.</th><th>Désignation</th><th style={{ width: 80 }}>Qté</th><th style={{ width: 120 }}>PU TTC</th><th style={{ width: 90 }}>TVA</th><th className="right" style={{ width: 110 }}>PU HT</th><th className="right" style={{ width: 120 }}>Total TTC</th><th style={{ width: 90 }} /></tr></thead>
             <tbody>
               {parsed.map((l, i) => (
                 <tr key={l.key}>
                   <td><input value={l.reference} onChange={(e) => setLine(l.key, { reference: e.target.value })} aria-label="Référence" /></td>
                   <td><input className="designation" value={l.designation} onChange={(e) => setLine(l.key, { designation: e.target.value })} aria-label="Désignation" aria-invalid={!l.designation.trim()} /></td>
                   <td><input inputMode="decimal" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} aria-label="Quantité" aria-invalid={!l.quantityMilli} /></td>
-                  <td><input value={l.unit} onChange={(e) => setLine(l.key, { unit: e.target.value })} aria-label="Unité" /></td>
                   <td><input inputMode="decimal" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} aria-label="Prix unitaire TTC" aria-invalid={l.unitPriceTtcCents === null} /></td>
                   <td>
                     <select value={l.vatRateBp} onChange={(e) => setLine(l.key, { vatRateBp: +e.target.value })} aria-label="TVA">
@@ -214,7 +213,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
                   </td>
                 </tr>
               ))}
-              {!lines.length && <tr><td colSpan={9} className="muted">Aucune ligne. Recherchez un produit ci-dessus ou ajoutez une ligne libre.</td></tr>}
+              {!lines.length && <tr><td colSpan={8} className="muted">Aucune ligne. Recherchez un produit ci-dessus ou ajoutez une ligne libre.</td></tr>}
             </tbody>
           </table>
         </div>
