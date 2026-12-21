@@ -1,5 +1,5 @@
 "use client";
-import { Menu } from "lucide-react";
+import { Archive, FilePlus2, FileText, LayoutDashboard, LogOut, Menu, Package, Receipt, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -8,16 +8,24 @@ import { api } from "@/client/api";
 import { ROLE_LABEL } from "@/client/types";
 import { GlobalSearch } from "@/client/global-search";
 
+// Groupes purement visuels : mêmes liens, même ordre.
 const NAV = [
-  { href: "/tableau-de-bord", label: "Tableau de bord" },
-  { href: "/factures/nouvelle", label: "Nouvelle facture", write: true },
-  { href: "/factures", label: "Factures" },
-  { href: "/archive", label: "Archive" },
-  { href: "/declaration", label: "Déclaration" },
-  { href: "/produits", label: "Produits" },
-  { href: "/clients", label: "Clients" },
-  { href: "/parametres", label: "Paramètres" },
+  { title: "", items: [
+    { href: "/tableau-de-bord", label: "Tableau de bord", icon: LayoutDashboard },
+    { href: "/factures/nouvelle", label: "Nouvelle facture", icon: FilePlus2, write: true },
+    { href: "/factures", label: "Factures", icon: FileText },
+    { href: "/archive", label: "Archive", icon: Archive },
+    { href: "/declaration", label: "Déclaration", icon: Receipt },
+  ] },
+  { title: "Catalogue", items: [
+    { href: "/produits", label: "Produits", icon: Package },
+    { href: "/clients", label: "Clients", icon: Users },
+  ] },
+  { title: "Réglages", items: [
+    { href: "/parametres", label: "Paramètres", icon: Settings },
+  ] },
 ];
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 function Shell({ children }: { children: ReactNode }) {
   const { me, companies, company, setCompanyId, canWrite } = useSession();
@@ -30,20 +38,31 @@ function Shell({ children }: { children: ReactNode }) {
     <div className="shell" style={{ ["--brand" as string]: company.color }}>
       <aside className={"sidebar" + (open ? " open" : "")}>
         <div className="company-switch">
+          <div className="brand-mark" aria-hidden>{initials(company.name)}</div>
           <label htmlFor="company">Entreprise active</label>
           <select id="company" value={company.id} onChange={(e) => setCompanyId(e.target.value)}>
             {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <nav onClick={() => setOpen(false)}>
-          {NAV.filter((n) => !n.write || canWrite).map((n) => (
-            <Link key={n.href} href={n.href} className={active(n.href) ? "active" : ""}>{n.label}</Link>
+          {NAV.map((g) => (
+            <div key={g.title} className="nav-group">
+              {g.title && <div className="nav-title">{g.title}</div>}
+              {g.items.filter((n) => !n.write || canWrite).map((n) => (
+                <Link key={n.href} href={n.href} className={active(n.href) ? "active" : ""}>
+                  <n.icon size={16} strokeWidth={1.75} aria-hidden />{n.label}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="me">
-          <div><strong>{me.name}</strong></div>
-          <div className="muted small">{ROLE_LABEL[me.role]}</div>
-          <button className="btn-ghost small" onClick={logout}>Se déconnecter</button>
+          <span className="avatar" aria-hidden>{initials(me.name)}</span>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="me-name">{me.name}</div>
+            <div className="muted small">{ROLE_LABEL[me.role]}</div>
+          </div>
+          <button className="btn-ghost" onClick={logout} aria-label="Se déconnecter" title="Se déconnecter"><LogOut size={16} strokeWidth={1.75} aria-hidden /></button>
         </div>
       </aside>
       <div className="main">

@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Clock, FileText, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api, qs } from "@/client/api";
@@ -63,14 +63,15 @@ export default function DashboardPage() {
         <>
           <div className="tiles">
             <div className="tile">
+              <div className="tile-icon" aria-hidden><TrendingUp size={18} strokeWidth={2} /></div>
               <div className="label">Chiffre d'affaires TTC</div>
               <div className="value">{formatCents(data.current.ttcCents)} <span className="muted" style={{ fontSize: 16 }}>{unit}</span></div>
               <div className="delta">{delta(data.current.ttcCents, data.previous.ttcCents)}</div>
               <div className="delta">HT <span className="num">{formatCents(data.current.htCents)}</span> · TVA <span className="num">{formatCents(data.current.vatCents)}</span></div>
             </div>
-            <div className="tile"><div className="label">Factures émises</div><div className="value">{data.current.count}</div><div className="delta">{delta(data.current.count, data.previous.count, false)}</div></div>
-            <div className="tile"><div className="label">Payées</div><div className="value">{formatCents(data.current.paid.ttcCents)}</div><div className="delta">{data.current.paid.count} facture(s)</div></div>
-            <div className="tile"><div className="label">Non payées</div><div className="value" style={{ color: data.current.unpaid.count ? "var(--warn)" : undefined }}>{formatCents(data.current.unpaid.ttcCents)}</div><div className="delta">{data.current.unpaid.count} facture(s) sur la période</div></div>
+            <div className="tile"><div className="tile-icon" aria-hidden><FileText size={18} strokeWidth={2} /></div><div className="label">Factures émises</div><div className="value">{data.current.count}</div><div className="delta">{delta(data.current.count, data.previous.count, false)}</div></div>
+            <div className="tile"><div className="tile-icon" aria-hidden><BadgeCheck size={18} strokeWidth={2} /></div><div className="label">Payées</div><div className="value">{formatCents(data.current.paid.ttcCents)}</div><div className="delta">{data.current.paid.count} facture(s)</div></div>
+            <div className="tile"><div className="tile-icon" aria-hidden><Clock size={18} strokeWidth={2} /></div><div className="label">Non payées</div><div className="value" style={{ color: data.current.unpaid.count ? "var(--warn)" : undefined }}>{formatCents(data.current.unpaid.ttcCents)}</div><div className="delta">{data.current.unpaid.count} facture(s) sur la période</div></div>
           </div>
 
           <div className="cols-2" style={{ marginBottom: 16 }}>
@@ -125,8 +126,8 @@ function DailyChart({ from, to, days, unit }: { from: Date; to: Date; days: Day[
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`TTC par jour, maximum ${formatCents(max)} ${unit}`} onMouseLeave={() => setHover(null)}>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(28,27,24,0.08)" />
-            <text x={left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#8a857c" fontFamily="var(--font-mono)">{formatCents(t).replace(/,00$/, "")}</text>
+            <line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(21,29,72,0.06)" />
+            <text x={left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#96a5b8" fontFamily="var(--font-sans)">{formatCents(t).replace(/,00$/, "")}</text>
           </g>
         ))}
         {series.map((d, i) => {
@@ -138,10 +139,10 @@ function DailyChart({ from, to, days, unit }: { from: Date; to: Date; days: Day[
               <rect x={left + i * slot} y={0} width={slot} height={H} fill="transparent" />
               {hgt > 0 && (
                 <path d={roundedTop(x, y(0) - hgt, barW, hgt, Math.min(4, barW / 2))}
-                  fill={isToday ? "var(--brand)" : hover === i ? "#a9a397" : "#cfcabf"} />
+                  fill={isToday ? "#00e096" : hover === i ? "#4b4dd8" : "#5d5fef"} />
               )}
               {showLabel(i) && (
-                <text x={x + barW / 2} y={H - 6} textAnchor="middle" fontSize="11" fill={isToday ? "#1c1b18" : "#8a857c"} fontFamily="var(--font-mono)">
+                <text x={x + barW / 2} y={H - 6} textAnchor="middle" fontSize="11" fill={isToday ? "#151d48" : "#96a5b8"} fontFamily="var(--font-sans)">
                   {series.length <= 7 ? ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"][i] : Number(d.date.slice(8))}
                 </text>
               )}
@@ -170,18 +171,20 @@ function roundedTop(x: number, y: number, w: number, h: number, r: number) {
   return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
 }
 
+const BAR_COLORS = ["#0095ff", "#00e096", "#884dff", "#ff8f0d", "#fa5a7d"];
+
 function TopClients({ rows }: { rows: { clientName: string; count: number; ttcCents: number }[] }) {
   const max = Math.max(...rows.map((r) => r.ttcCents), 1);
   if (!rows.length) return <p className="muted">—</p>;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {rows.map((c) => (
+      {rows.map((c, n) => (
         <div key={c.clientName}>
           <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
             <span>{c.clientName}</span><span className="num">{formatCents(c.ttcCents)}</span>
           </div>
-          <div style={{ height: 4, background: "var(--sunken)", borderRadius: 2, marginTop: 4 }}>
-            <div style={{ width: `${(c.ttcCents / max) * 100}%`, height: 4, background: "#cfcabf", borderRadius: 2 }} />
+          <div style={{ height: 6, background: "var(--sunken)", borderRadius: 3, marginTop: 6 }}>
+            <div style={{ width: `${(c.ttcCents / max) * 100}%`, height: 6, background: BAR_COLORS[n % BAR_COLORS.length], borderRadius: 3 }} />
           </div>
         </div>
       ))}
