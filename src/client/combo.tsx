@@ -22,8 +22,7 @@ export function Combo<T>({ placeholder, search, render, onPick, inputRef, initia
   useEffect(() => {
     if (!open) return;
     const n = ++seq.current;
-    const t = setTimeout(() => search(text).then((r) => { if (n === seq.current) { setItems(r.slice(0, 30)); setHl(0); } }).catch(() => {}), 150);
-    return () => clearTimeout(t);
+    search(text).then((r) => { if (n === seq.current) { setItems(r.slice(0, 30)); setHl(0); } }).catch(() => {});
   }, [text, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (item: T) => { onPick(item); setOpen(false); if (clearOnPick) setText(""); };

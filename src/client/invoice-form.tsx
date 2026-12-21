@@ -12,6 +12,7 @@ import { ErrorBox, Money, today, useAction } from "./ui";
 import { PAYMENT_METHODS, STATUS_LABEL, type Client, type Invoice, type Product, type Status } from "./types";
 import { formatCents, formatQuantity, formatRate, htFromTtc, invoiceTotals, lineTtcCents, parseCents, parseQuantityMilli } from "@/lib/money";
 import { CategoryGrid } from "./category-grid";
+import { refreshList, searchList } from "./lists";
 
 type LineDraft = { key: number; productId: string | null; reference: string; designation: string; unit: string; qty: string; price: string /* PU TTC saisi */; vatRateBp: number };
 type Numbering = { suggestion: string; free: string[]; startValue: number; lastValue: number };
@@ -47,6 +48,9 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
   const act = useAction();
   const productInput = useRef<HTMLInputElement>(null);
   const year = Number(issueDate.slice(0, 4)) || new Date().getFullYear();
+
+  // Listes clients / produits chargées dès l'ouverture (puis rafraîchies en fond)
+  useEffect(() => { refreshList("/clients").catch(() => {}); refreshList("/products").catch(() => {}); }, []);
 
   // Numéros libres et suggestion pour l'année de la facture
   useEffect(() => {
@@ -131,7 +135,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
             <div className="row" style={{ flexWrap: "nowrap" }}>
               <div style={{ flex: 1 }}>
                 <Combo<Client> ariaLabel="Client" placeholder="Rechercher un client…" initialText={clientLabel}
-                  search={(q) => api<Client[]>("/clients" + qs({ q }))}
+                  search={(q) => searchList<Client>("/clients", q, (c) => `${c.name} ${c.code}`)}
                   render={(c) => <><span>{c.name}</span><span className="muted small">{c.code} {c.city}</span></>}
                   onPick={(c) => { setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />
               </div>
@@ -182,7 +186,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
         <div className="row" style={{ marginBottom: 8 }}>
           <div style={{ flex: 1, minWidth: 240 }}>
             <Combo<Product> ariaLabel="Ajouter un produit" inputRef={productInput} clearOnPick placeholder="Ajouter un produit : tapez sa référence ou sa désignation… (Ctrl+K)"
-              search={(q) => api<Product[]>("/products" + qs({ q }))}
+              search={(q) => searchList<Product>("/products", q, (p) => `${p.designation} ${p.reference}`)}
               render={(p) => <><span>{p.reference}{p.designation && " · " + p.designation}</span><span className="muted small num"><strong>{formatCents(p.unitPriceTtcCents)} TTC</strong> · {formatCents(htFromTtc(p.unitPriceTtcCents, p.vatRateBp))} HT · {formatRate(p.vatRateBp)}</span></>}
               onPick={addProduct} />
           </div>
@@ -259,7 +263,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
           }}
         />
       )}
-      {newClient && <ClientModal onClose={() => setNewClient(false)} onSaved={(c) => { setNewClient(false); setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />}
+      {newClient && <ClientModal onClose={() => setNewClient(false)} onSaved={(c) => { setNewClient(false); refreshList("/clients").catch(() => {}); setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />}
     </form>
   );
 }
