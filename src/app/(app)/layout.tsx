@@ -1,8 +1,8 @@
 "use client";
-import { Archive, FilePlus2, FileText, LayoutDashboard, LogOut, Menu, Package, Receipt, Settings, Users } from "lucide-react";
+import { Archive, FilePlus2, FileText, LayoutDashboard, LogOut, Menu, Moon, Package, Receipt, Settings, Sun, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { SessionProvider, useSession } from "@/client/session";
 import { api } from "@/client/api";
 import { ROLE_LABEL } from "@/client/types";
@@ -32,6 +32,12 @@ function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const active = (href: string) => (href === "/factures" ? path === href || /^\/factures\/(?!nouvelle)/.test(path) : path.startsWith(href));
+  const [dark, setDark] = useState(false);
+  useEffect(() => setDark(document.documentElement.dataset.theme === "dark"), []);
+  const toggleTheme = () => {
+    const t = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); setDark(!dark);
+  };
   const logout = async () => { await api("/auth/logout", { method: "POST" }); window.location.href = "/login"; };
 
   return (
@@ -70,6 +76,9 @@ function Shell({ children }: { children: ReactNode }) {
           <button className="btn-ghost menu-btn" onClick={() => setOpen(!open)} aria-label="Menu"><Menu size={16} strokeWidth={1.5} aria-hidden /></button>
           <span className="company-badge"><span className="dot" />{company.name}</span>
           <GlobalSearch />
+          <button className="btn-ghost" onClick={toggleTheme} aria-label={dark ? "Passer en mode clair" : "Passer en mode sombre"} title={dark ? "Mode clair" : "Mode sombre"}>
+            {dark ? <Sun size={16} strokeWidth={1.75} aria-hidden /> : <Moon size={16} strokeWidth={1.75} aria-hidden />}
+          </button>
         </header>
         <main className="content">{children}</main>
       </div>

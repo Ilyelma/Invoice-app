@@ -127,8 +127,8 @@ function DailyChart({ from, to, days, unit }: { from: Date; to: Date; days: Day[
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`TTC par jour, maximum ${formatCents(max)} ${unit}`} onMouseLeave={() => setHover(null)}>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={left} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(21,29,72,0.06)" />
-            <text x={left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#96a5b8" fontFamily="var(--font-sans)">{formatCents(t).replace(/,00$/, "")}</text>
+            <line x1={left} x2={W} y1={y(t)} y2={y(t)} style={{ stroke: "var(--line)" }} />
+            <text x={left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" style={{ fill: "var(--faint)" }} fontFamily="var(--font-sans)">{formatCents(t).replace(/,00$/, "")}</text>
           </g>
         ))}
         {series.map((d, i) => {
@@ -143,7 +143,7 @@ function DailyChart({ from, to, days, unit }: { from: Date; to: Date; days: Day[
                   fill={isToday ? "#00e096" : hover === i ? "#4b4dd8" : "#5d5fef"} />
               )}
               {showLabel(i) && (
-                <text x={x + barW / 2} y={H - 6} textAnchor="middle" fontSize="11" fill={isToday ? "#151d48" : "#96a5b8"} fontFamily="var(--font-sans)">
+                <text x={x + barW / 2} y={H - 6} textAnchor="middle" fontSize="11" style={{ fill: isToday ? "var(--text)" : "var(--faint)" }} fontFamily="var(--font-sans)">
                   {series.length <= 7 ? ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"][i] : Number(d.date.slice(8))}
                 </text>
               )}
