@@ -262,16 +262,23 @@ kbd {
 /* Tableau de bord */
 .tiles { display: grid; gap: 16px; grid-template-columns: 1.4fr 1fr 1fr 1fr; margin-bottom: 16px; }
 .tile { background: #fff4de; border: 0; border-radius: 16px; padding: 20px; }
-.tile:nth-child(1) { background: #ffe2e5; --tile-icon: #fa5a7d; }
-.tile:nth-child(2) { background: #fff4de; --tile-icon: #ff947a; }
-.tile:nth-child(3) { background: #dcfce7; --tile-icon: #3cd856; }
-.tile:nth-child(4) { background: #f3e8ff; --tile-icon: #bf83ff; }
+.tile[data-k="ca"] { background: #ffe2e5; --tile-icon: #fa5a7d; }
+.tile[data-k="count"] { background: #fff4de; --tile-icon: #ff947a; }
+.tile[data-k="paid"] { background: #dcfce7; --tile-icon: #3cd856; }
+.tile[data-k="unpaid"] { background: #f3e8ff; --tile-icon: #bf83ff; }
 .tile-icon { width: 40px; height: 40px; border-radius: 50%; background: var(--tile-icon); color: #fff; display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
 .tile .label { font-size: 14px; color: var(--text-2); font-weight: 500; }
 .tile .value { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; color: var(--text); font-variant-numeric: tabular-nums; }
 .tile .delta { font-size: 12px; line-height: 16px; color: #4079ed; }
 .cols-2 { display: grid; gap: 16px; grid-template-columns: 2fr 1fr; align-items: start; }
 .cols-2 > .card { min-width: 0; overflow-x: auto; margin-bottom: 0; }
+.cols-2.single { grid-template-columns: 1fr; }
+/* Moins de 4 tuiles affichées : elles se partagent la largeur */
+@media (min-width: 1001px) {
+  .tiles[data-n="3"] { grid-template-columns: 1.4fr 1fr 1fr; }
+  .tiles[data-n="2"] { grid-template-columns: 1fr 1fr; }
+  .tiles[data-n="1"] { grid-template-columns: 1fr; }
+}
 
 /* Coche de pointage (signature) */
 .tick {

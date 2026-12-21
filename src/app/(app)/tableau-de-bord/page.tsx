@@ -1,7 +1,7 @@
 "use client";
-import { ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Clock, FileText, TrendingUp } from "lucide-react";
+import { ArrowRight, SlidersHorizontal, BadgeCheck, ChevronLeft, ChevronRight, Clock, FileText, TrendingUp } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, qs } from "@/client/api";
 import { useSession } from "@/client/session";
 import { ErrorBox, MONTHS, Money, frDate, useLoad } from "@/client/ui";
@@ -16,6 +16,16 @@ type Dashboard = { current: Totals; previous: Totals; topClients: { clientName: 
 // Dates locales (le serveur Netlify est en UTC) au format AAAA-MM-JJ
 const iso = (d: Date) => d.toLocaleDateString("sv-SE");
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+// Blocs masquables, mémorisés dans ce navigateur (comme les colonnes de la liste des factures)
+const BLOCKS = [
+  { key: "ca", label: "Chiffre d'affaires TTC" }, { key: "count", label: "Factures émises" },
+  { key: "paid", label: "Payées" }, { key: "unpaid", label: "Non payées" },
+  { key: "chart", label: "TTC facturé par jour" }, { key: "unpaidList", label: "Non payées, toutes périodes" },
+  { key: "latest", label: "Dernières factures" }, { key: "top", label: "Meilleurs clients" },
+];
+const PREFS_KEY = "dashboard-prefs";
+type Prefs = { hidden: string[]; kind: "semaine" | "mois" };
 
 /** Semaine du lundi au dimanche, ou mois civil ; `offset` recule (-1) ou avance (+1) d'une période. */
 function range(kind: "semaine" | "mois", offset: number) {
@@ -32,6 +42,16 @@ export default function DashboardPage() {
   const { company } = useSession();
   const [kind, setKind] = useState<"semaine" | "mois">("mois");
   const [offset, setOffset] = useState(0);
+  const [prefs, setPrefs] = useState<Prefs>({ hidden: [], kind: "mois" });
+  const [showPrefs, setShowPrefs] = useState(false);
+  useEffect(() => {
+    try { const p = localStorage.getItem(PREFS_KEY); if (p) { const v = { ...prefs, ...JSON.parse(p) }; setPrefs(v); setKind(v.kind); } } catch {}
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const savePrefs = (p: Prefs) => { setPrefs(p); localStorage.setItem(PREFS_KEY, JSON.stringify(p)); };
+  const toggle = (k: string) => savePrefs({ ...prefs, hidden: prefs.hidden.includes(k) ? prefs.hidden.filter((x) => x !== k) : [...prefs.hidden, k] });
+  const show = (k: string) => !prefs.hidden.includes(k);
+  const tiles = ["ca", "count", "paid", "unpaid"].filter(show).length;
+  const row1 = ["chart", "unpaidList"].filter(show).length, row2 = ["latest", "top"].filter(show).length;
   const cur = range(kind, offset), prev = range(kind, offset - 1);
   const params = { companyId: company.id, from: iso(cur.from), to: iso(cur.to), prevFrom: iso(prev.from), prevTo: iso(prev.to) };
   const { data, error } = useLoad(() => api<Dashboard>("/dashboard" + qs(params)), [company.id, params.from, params.to]);
@@ -57,48 +77,67 @@ export default function DashboardPage() {
         </select>
         <button className="btn-secondary" style={{ padding: 0, width: 36 }} onClick={() => setOffset(offset - 1)} aria-label="Période précédente"><ChevronLeft size={16} strokeWidth={1.5} aria-hidden /></button>
         <button className="btn-secondary" style={{ padding: 0, width: 36 }} onClick={() => setOffset(offset + 1)} disabled={offset >= 0} aria-label="Période suivante"><ChevronRight size={16} strokeWidth={1.5} aria-hidden /></button>
+        <div className="combo">
+          <button className="btn-secondary" onClick={() => setShowPrefs(!showPrefs)} aria-expanded={showPrefs}><SlidersHorizontal size={16} strokeWidth={1.5} aria-hidden />Personnaliser</button>
+          {showPrefs && (
+            <div className="combo-list" style={{ minWidth: 260, right: 0, left: "auto", padding: 8, maxHeight: "none" }} onMouseLeave={() => setShowPrefs(false)}>
+              <div className="small muted" style={{ padding: "4px 8px" }}>Blocs affichés</div>
+              {BLOCKS.map((b) => (
+                <label key={b.key} className="check" style={{ padding: "4px 8px" }}>
+                  <input type="checkbox" checked={show(b.key)} onChange={() => toggle(b.key)} /> {b.label}
+                </label>
+              ))}
+              <label className="check" style={{ padding: "8px 8px 4px" }}>
+                Période par défaut
+                <select value={prefs.kind} onChange={(e) => { const k = e.target.value as Prefs["kind"]; savePrefs({ ...prefs, kind: k }); setKind(k); setOffset(0); }}>
+                  <option value="semaine">Semaine</option><option value="mois">Mois</option>
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
       </div>
       <ErrorBox error={error} />
       {data && (
         <>
-          <div className="tiles">
-            <div className="tile">
+          {tiles > 0 && <div className="tiles" data-n={tiles}>
+            {show("ca") && <div className="tile" data-k="ca">
               <div className="tile-icon" aria-hidden><TrendingUp size={18} strokeWidth={2} /></div>
               <div className="label">Chiffre d'affaires TTC</div>
               <div className="value">{formatCents(data.current.ttcCents)} <span className="muted" style={{ fontSize: 16 }}>{unit}</span></div>
               <div className="delta">{delta(data.current.ttcCents, data.previous.ttcCents)}</div>
               <div className="delta">HT <span className="num">{formatCents(data.current.htCents)}</span> · TVA <span className="num">{formatCents(data.current.vatCents)}</span></div>
-            </div>
-            <div className="tile"><div className="tile-icon" aria-hidden><FileText size={18} strokeWidth={2} /></div><div className="label">Factures émises</div><div className="value">{data.current.count}</div><div className="delta">{delta(data.current.count, data.previous.count, false)}</div></div>
-            <div className="tile"><div className="tile-icon" aria-hidden><BadgeCheck size={18} strokeWidth={2} /></div><div className="label">Payées</div><div className="value">{formatCents(data.current.paid.ttcCents)}</div><div className="delta">{data.current.paid.count} facture(s)</div></div>
-            <div className="tile"><div className="tile-icon" aria-hidden><Clock size={18} strokeWidth={2} /></div><div className="label">Non payées</div><div className="value" style={{ color: data.current.unpaid.count ? "var(--warn)" : undefined }}>{formatCents(data.current.unpaid.ttcCents)}</div><div className="delta">{data.current.unpaid.count} facture(s) sur la période</div></div>
-          </div>
+            </div>}
+            {show("count") && <div className="tile" data-k="count"><div className="tile-icon" aria-hidden><FileText size={18} strokeWidth={2} /></div><div className="label">Factures émises</div><div className="value">{data.current.count}</div><div className="delta">{delta(data.current.count, data.previous.count, false)}</div></div>}
+            {show("paid") && <div className="tile" data-k="paid"><div className="tile-icon" aria-hidden><BadgeCheck size={18} strokeWidth={2} /></div><div className="label">Payées</div><div className="value">{formatCents(data.current.paid.ttcCents)}</div><div className="delta">{data.current.paid.count} facture(s)</div></div>}
+            {show("unpaid") && <div className="tile" data-k="unpaid"><div className="tile-icon" aria-hidden><Clock size={18} strokeWidth={2} /></div><div className="label">Non payées</div><div className="value" style={{ color: data.current.unpaid.count ? "var(--warn)" : undefined }}>{formatCents(data.current.unpaid.ttcCents)}</div><div className="delta">{data.current.unpaid.count} facture(s) sur la période</div></div>}
+          </div>}
 
-          <div className="cols-2" style={{ marginBottom: 16 }}>
-            <section className="card">
+          {row1 > 0 && <div className={`cols-2${row1 === 1 ? " single" : ""}`} style={{ marginBottom: 16 }}>
+            {show("chart") && <section className="card">
               <h2>TTC facturé par jour</h2>
               <DailyChart from={cur.from} to={cur.to} days={data.daily} unit={unit} />
-            </section>
-            <section className="card">
+            </section>}
+            {show("unpaidList") && <section className="card">
               <h2>Non payées, toutes périodes</h2>
               <InvoiceRows rows={data.unpaid} empty="Aucune facture impayée" />
-            </section>
-          </div>
+            </section>}
+          </div>}
 
-          <div className="cols-2">
-            <section className="card">
+          {row2 > 0 && <div className={`cols-2${row2 === 1 ? " single" : ""}`}>
+            {show("latest") && <section className="card">
               <div className="row" style={{ marginBottom: 12 }}>
                 <h2 style={{ margin: 0 }}>Dernières factures</h2>
                 <div className="spacer" />
                 <Link className="btn-ghost" href="/factures">Toutes les factures <ArrowRight size={16} strokeWidth={1.5} aria-hidden /></Link>
               </div>
               <InvoiceRows rows={data.latest} empty="Aucune facture sur la période" />
-            </section>
-            <section className="card">
+            </section>}
+            {show("top") && <section className="card">
               <h2>Meilleurs clients</h2>
               <TopClients rows={data.topClients} />
-            </section>
-          </div>
+            </section>}
+          </div>}
         </>
       )}
     </>
