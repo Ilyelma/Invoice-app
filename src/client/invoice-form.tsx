@@ -124,8 +124,8 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
           <label>Entreprise émettrice
             <input value={company.name} disabled title={editing ? "Une facture ne change pas d'entreprise" : "Changez l'entreprise active dans le menu"} />
           </label>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <span className="small muted" style={{ fontWeight: 500 }}>Client *</span>
+          <div className="span-2" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span className="small" style={{ fontWeight: 500, color: "var(--text-2)" }}>Client *</span>
             <div className="row" style={{ flexWrap: "nowrap" }}>
               <div style={{ flex: 1 }}>
                 <Combo<Client> ariaLabel="Client" placeholder="Rechercher un client…" initialText={clientLabel}
