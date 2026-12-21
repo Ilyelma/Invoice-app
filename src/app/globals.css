@@ -178,6 +178,7 @@ tr.warn td { background: #fff8ec; }
   font-family: var(--font-mono), ui-monospace, monospace; transition: background-color 120ms var(--ease);
 }
 .chip:hover { background: var(--sunken); }
+.chip[aria-pressed="true"] { background: var(--ink-soft); border-color: var(--ink); color: var(--ink); }
 
 /* Totaux */
 .totals { margin-left: auto; min-width: 288px; }

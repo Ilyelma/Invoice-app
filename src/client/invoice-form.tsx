@@ -17,6 +17,8 @@ type LineDraft = { key: number; productId: string | null; reference: string; des
 type Numbering = { suggestion: string; free: string[]; startValue: number; lastValue: number };
 
 let keySeq = 0;
+// Date locale (AAAA-MM-JJ) d'il y a n jours, pour saisir une facture de la semaine passée.
+const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString("sv-SE"); };
 const plain = (cents: number) => formatCents(cents).replace(/\u202f/g, "");
 
 export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
@@ -137,7 +139,16 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
             </div>
             {editing && !invoice!.clientId && !clientId && <span className="small muted">Client supprimé depuis : ses coordonnées figées sont conservées.</span>}
           </div>
-          <label>Date *<input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} required /></label>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <label>Date *<input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} required /></label>
+            <div className="chips">
+              {[0, 3, 7].map((d) => (
+                <button type="button" key={d} className="chip" aria-pressed={issueDate === daysAgo(d)} onClick={() => setIssueDate(daysAgo(d))}>
+                  {d ? `-${d} j` : "Aujourd'hui"}
+                </button>
+              ))}
+            </div>
+          </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <label htmlFor="num">Numéro *</label>
             <input id="num" value={number} aria-invalid={taken} onChange={(e) => { setNumber(e.target.value); setNumberTouched(true); }} />
