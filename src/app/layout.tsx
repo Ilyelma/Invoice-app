@@ -27,8 +27,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="fr" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        {/* Thème posé avant l'affichage pour éviter un flash clair : choix enregistré, sinon celui du système. */}
-        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){}` }} />
+        {/* Thème posé avant l'affichage pour éviter un flash clair : choix enregistré, sinon celui du système.
+            Reposé s'il disparaît : sur Netlify, une erreur d'hydratation fait recréer <html> par React, sans l'attribut. */}
+        <script dangerouslySetInnerHTML={{ __html: `try{var s=function(){var d=document.documentElement;d&&!d.dataset.theme&&(d.dataset.theme=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))};s();new MutationObserver(s).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:["data-theme"]})}catch(e){}` }} />
       </head>
       <body>{children}</body>
     </html>
