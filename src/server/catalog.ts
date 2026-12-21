@@ -33,13 +33,6 @@ export async function listClients(raw: unknown) {
   });
 }
 
-/** Prochain code client libre : C00001, C00002… */
-export async function nextClientCode() {
-  const last = await prisma.client.findFirst({ where: { code: { startsWith: "C" } }, orderBy: { code: "desc" } });
-  const n = last ? Number(last.code.slice(1)) || 0 : 0;
-  return "C" + String(n + 1).padStart(5, "0");
-}
-
 export async function saveClient(id: string | null, raw: unknown) {
   const data = clientSchema.parse(raw);
   const clash = await prisma.client.findUnique({ where: { code: data.code } });

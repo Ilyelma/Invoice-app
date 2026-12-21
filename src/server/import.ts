@@ -5,6 +5,8 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 import { productSchema } from "./catalog";
 import { ttcFromHt } from "@/lib/money";
+import { nextCode } from "@/lib/numbering";
+import { getSettings } from "./settings";
 
 type Field = "reference" | "designation" | "unit" | "ht" | "ttc" | "vat" | "category";
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -86,8 +88,9 @@ export async function importProducts(file: File, dryRun: boolean): Promise<Impor
   const knownRates = new Set(rates.map((r) => r.rateBp));
   const categories = new Map((await prisma.category.findMany()).map((c) => [norm(c.name), c]));
   const existing = new Map((await prisma.product.findMany({ select: { id: true, reference: true } })).map((p) => [p.reference, p.id]));
-  // Références générées : P0001, P0002… après la plus haute existante
-  let nextRef = Math.max(0, ...[...existing.keys()].map((r) => Number(/^P(\d+)$/.exec(r)?.[1] ?? 0)));
+  // Références générées avec le préfixe des paramètres, après la plus haute existante
+  const { productPrefix, productDigits } = await getSettings();
+  const usedRefs = new Set(existing.keys());
 
   const report: ImportReport = { columns, created: 0, updated: 0, categoriesCreated: [], errors: [], preview: [] };
   const rows: { row: number; data: ReturnType<typeof productSchema.parse>; categoryName: string }[] = [];
@@ -113,7 +116,8 @@ export async function importProducts(file: File, dryRun: boolean): Promise<Impor
       else if (ht !== null) unitPriceTtcCents = Number(ttcFromHt(toCents(ht), vatRateBp));
       else throw new Error("prix manquant");
       if (unitPriceTtcCents < 0) throw new Error("prix négatif");
-      const reference = reference0 || "P" + String(++nextRef).padStart(4, "0");
+      const reference = reference0 || nextCode(productPrefix, productDigits, usedRefs);
+      usedRefs.add(reference);
       if (seenRefs.has(reference)) throw new Error(`référence ${reference} en double dans le fichier`);
       seenRefs.add(reference);
       const categoryName = cellText(get("category"));

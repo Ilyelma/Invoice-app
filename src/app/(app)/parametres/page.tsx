@@ -19,6 +19,7 @@ export default function SettingsPage() {
       {isAdmin && <Numbering />}
       <TaxRates />
       <Categories />
+      <CodePrefixes />
       {isAdmin && <Users />}
       <Password />
       {isAdmin && <Backup />}
@@ -332,6 +333,41 @@ function Categories() {
       )}
       <p className="muted small">L'ordre est celui de la saisie par catégorie et de la liste des produits. Une catégorie utilisée par des produits ne peut pas être supprimée : changez d'abord leur catégorie.</p>
       <ErrorBox error={act.error} />
+    </section>
+  );
+}
+
+type Prefixes = { clientPrefix: string; clientDigits: number; productPrefix: string; productDigits: number };
+
+function CodePrefixes() {
+  const { isAdmin } = useSession();
+  const { data, error, setData } = useLoad(() => api<Prefixes>("/settings"), []);
+  const [saved, setSaved] = useState(false);
+  const act = useAction();
+  if (!data) return <ErrorBox error={error} />;
+  const set = (p: Partial<Prefixes>) => { setData({ ...data, ...p }); setSaved(false); };
+  const example = (prefix: string, digits: number) => prefix + "1".padStart(Math.min(Math.max(digits || 1, 1), 10), "0");
+  const save = () => act.run(async () => {
+    setData(await api<Prefixes>("/settings", { method: "PUT", body: data }));
+    setSaved(true);
+  });
+  return (
+    <section className="card">
+      <h2>Codes clients et références produits</h2>
+      <fieldset disabled={!isAdmin} style={{ border: 0, padding: 0, margin: 0 }}>
+        <div className="grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 200px))" }}>
+          <label>Préfixe des codes clients<input value={data.clientPrefix} maxLength={10} onChange={(e) => set({ clientPrefix: e.target.value })} /></label>
+          <label>Chiffres<input type="number" min={1} max={10} value={data.clientDigits} onChange={(e) => set({ clientDigits: +e.target.value })} /></label>
+          <div className="small muted" style={{ alignSelf: "end", paddingBottom: 8 }}>Exemple : <span className="num">{example(data.clientPrefix, data.clientDigits)}</span></div>
+          <label>Préfixe des références produits<input value={data.productPrefix} maxLength={10} onChange={(e) => set({ productPrefix: e.target.value })} /></label>
+          <label>Chiffres<input type="number" min={1} max={10} value={data.productDigits} onChange={(e) => set({ productDigits: +e.target.value })} /></label>
+          <div className="small muted" style={{ alignSelf: "end", paddingBottom: 8 }}>Exemple : <span className="num">{example(data.productPrefix, data.productDigits)}</span></div>
+        </div>
+      </fieldset>
+      <p className="muted small">Communs à toutes les entreprises. Utilisés pour proposer le code d'un nouveau client, la référence d'un nouveau produit et les références créées par l'import Excel. Les codes déjà attribués ne changent pas ; le compteur repart après le plus grand code existant avec ce préfixe.</p>
+      <ErrorBox error={act.error} />
+      {saved && <div className="alert alert-ok">Enregistré</div>}
+      {isAdmin && <button className="btn" onClick={save} disabled={act.busy}>Enregistrer</button>}
     </section>
   );
 }

@@ -6,6 +6,7 @@ import { deleteCategory, saveCategory, saveProduct } from "@/server/catalog";
 import { importProducts, mapHeader } from "@/server/import";
 import { getDashboard } from "@/server/dashboard";
 import { searchAll } from "@/server/search";
+import { nextClientCode, nextProductReference, saveSettings } from "@/server/settings";
 import { actor, resetDb } from "./helpers";
 
 let ctx: Awaited<ReturnType<typeof resetDb>>;
@@ -126,5 +127,19 @@ describe("tableau de bord et recherche", () => {
     expect(r.clients.map((c) => c.code)).toEqual(["C1"]);
     expect((await searchAll(ctx.company.id, "00001")).invoices).toHaveLength(1);
     expect(await searchAll(ctx.company.id, "a")).toEqual({ invoices: [], clients: [] });
+  });
+});
+
+describe("préfixes des codes", () => {
+  it("valeurs par défaut, changement de préfixe, import", async () => {
+    expect(await nextClientCode()).toBe("C00003"); // après C1 et C2
+    expect(await nextProductReference()).toBe("P0003"); // P1, P2 existent
+    await saveSettings({ clientPrefix: "CL-", clientDigits: 3, productPrefix: "ART", productDigits: 5 });
+    expect(await nextClientCode()).toBe("CL-001");
+    expect(await nextProductReference()).toBe("ART00001");
+    const r = await importProducts(new File(["Désignation;Prix TTC\nSable;12\nGravier;15\n"], "p.csv"), false);
+    expect(r.preview.map((p) => p.reference)).toEqual(["ART00001", "ART00002"]);
+    expect(await nextProductReference()).toBe("ART00003");
+    await expect(saveSettings({ clientPrefix: "C L", clientDigits: 3, productPrefix: "P", productDigits: 0 })).rejects.toThrow();
   });
 });

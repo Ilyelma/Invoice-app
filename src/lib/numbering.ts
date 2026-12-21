@@ -34,3 +34,11 @@ export function suggestSeq(startValue: number, lastValue: number, used: Iterable
   while (taken.has(s)) s++; // numéro au format saisi hors compteur (ex. date d'une autre année)
   return s;
 }
+
+/** Prochain code libre « préfixe + compteur » (ex. C00012) : 1 de plus que le plus grand code au même préfixe. */
+export function nextCode(prefix: string, digits: number, codes: Iterable<string>): string {
+  const re = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\d+)$`);
+  let max = 0;
+  for (const c of codes) { const m = re.exec(c); if (m) max = Math.max(max, Number(m[1])); }
+  return prefix + String(max + 1).padStart(digits, "0");
+}
