@@ -55,10 +55,10 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
 
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Réf.</th><th>Désignation</th><th className="right">Qté</th><th>Unité</th><th className="right">PU TTC</th><th className="right">TVA</th><th className="right">Total TTC</th><th className="right">Total HT</th></tr></thead>
+          <thead><tr><th>Réf.</th><th>Désignation</th><th className="right">Qté</th><th className="right">PU TTC</th><th className="right">TVA</th><th className="right">Total TTC</th><th className="right">Total HT</th></tr></thead>
           <tbody>
             {inv.lines!.map((l) => (
-              <tr key={l.id}><td>{l.reference}</td><td>{l.designation}</td><td className="right num">{formatQuantity(l.quantityMilli)}</td><td>{l.unit}</td>
+              <tr key={l.id}><td>{l.reference}</td><td>{l.designation}</td><td className="right num">{formatQuantity(l.quantityMilli)}</td>
                 <td className="right"><Money cents={l.unitPriceTtcCents} /></td><td className="right">{formatRate(l.vatRateBp)}</td><td className="right"><Money cents={l.totalTtcCents} /></td><td className="right muted"><Money cents={l.totalHtCents} /></td></tr>
             ))}
           </tbody>

@@ -63,7 +63,7 @@ export function CategoryGrid({ lines, invoiceRate, onClose, onApply }: {
       <ErrorBox error={error} />
       <div className="table-wrap" style={{ maxHeight: "55vh", overflow: "auto" }}>
         <table className="lines-table">
-          <thead><tr><th>Réf.</th><th>Désignation</th><th>Unité</th><th className="right">PU TTC</th><th>TVA</th><th style={{ width: 90 }}>Qté</th></tr></thead>
+          <thead><tr><th>Réf.</th><th>Désignation</th><th className="right">PU TTC</th><th>TVA</th><th style={{ width: 90 }}>Qté</th></tr></thead>
           <tbody>
             {products?.map((p) => {
               const had = existing.get(p.id);
@@ -74,7 +74,7 @@ export function CategoryGrid({ lines, invoiceRate, onClose, onApply }: {
               const v = qty[p.id] ?? "";
               return (
                 <tr key={p.id} style={off ? { opacity: 0.45 } : undefined}>
-                  <td>{p.reference}</td><td>{p.designation}</td><td>{p.unit}</td>
+                  <td>{p.reference}</td><td>{p.designation}</td>
                   <td className="right"><Money cents={ttc} />{had && <div className="small muted">prix de la facture</div>}</td>
                   <td>{formatRate(vat)}</td>
                   <td><input inputMode="decimal" value={v} disabled={off} aria-label={`Quantité ${p.reference}`}
@@ -84,8 +84,8 @@ export function CategoryGrid({ lines, invoiceRate, onClose, onApply }: {
                 </tr>
               );
             })}
-            {products?.length === 0 && <tr><td colSpan={6} className="muted">Aucun produit dans cette catégorie.</td></tr>}
-            {!products && <tr><td colSpan={6} className="muted">Chargement…</td></tr>}
+            {products?.length === 0 && <tr><td colSpan={5} className="muted">Aucun produit dans cette catégorie.</td></tr>}
+            {!products && <tr><td colSpan={5} className="muted">Chargement…</td></tr>}
           </tbody>
         </table>
       </div>

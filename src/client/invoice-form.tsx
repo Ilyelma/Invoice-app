@@ -12,11 +12,14 @@ import { ErrorBox, Money, today, useAction } from "./ui";
 import { PAYMENT_METHODS, STATUS_LABEL, type Client, type Invoice, type Product, type Status } from "./types";
 import { formatCents, formatQuantity, formatRate, htFromTtc, invoiceTotals, lineTtcCents, parseCents, parseQuantityMilli } from "@/lib/money";
 import { CategoryGrid } from "./category-grid";
+import { refreshList, searchList } from "./lists";
 
 type LineDraft = { key: number; productId: string | null; reference: string; designation: string; unit: string; qty: string; price: string /* PU TTC saisi */; vatRateBp: number };
 type Numbering = { suggestion: string; free: string[]; startValue: number; lastValue: number };
 
 let keySeq = 0;
+// Date locale (AAAA-MM-JJ) d'il y a n jours, pour saisir une facture de la semaine passée.
+const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString("sv-SE"); };
 const plain = (cents: number) => formatCents(cents).replace(/\u202f/g, "");
 
 export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
@@ -45,6 +48,9 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
   const act = useAction();
   const productInput = useRef<HTMLInputElement>(null);
   const year = Number(issueDate.slice(0, 4)) || new Date().getFullYear();
+
+  // Listes clients / produits chargées dès l'ouverture (puis rafraîchies en fond)
+  useEffect(() => { refreshList("/clients").catch(() => {}); refreshList("/products").catch(() => {}); }, []);
 
   // Numéros libres et suggestion pour l'année de la facture
   useEffect(() => {
@@ -129,7 +135,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
             <div className="row" style={{ flexWrap: "nowrap" }}>
               <div style={{ flex: 1 }}>
                 <Combo<Client> ariaLabel="Client" placeholder="Rechercher un client…" initialText={clientLabel}
-                  search={(q) => api<Client[]>("/clients" + qs({ q }))}
+                  search={(q) => searchList<Client>("/clients", q, (c) => `${c.name} ${c.code}`)}
                   render={(c) => <><span>{c.name}</span><span className="muted small">{c.code} {c.city}</span></>}
                   onPick={(c) => { setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />
               </div>
@@ -137,7 +143,16 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
             </div>
             {editing && !invoice!.clientId && !clientId && <span className="small muted">Client supprimé depuis : ses coordonnées figées sont conservées.</span>}
           </div>
-          <label>Date *<input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} required /></label>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <label>Date *<input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} required /></label>
+            <div className="chips">
+              {[0, 3, 7].map((d) => (
+                <button type="button" key={d} className="chip" aria-pressed={issueDate === daysAgo(d)} onClick={() => setIssueDate(daysAgo(d))}>
+                  {d ? `-${d} j` : "Aujourd'hui"}
+                </button>
+              ))}
+            </div>
+          </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <label htmlFor="num">Numéro *</label>
             <input id="num" value={number} aria-invalid={taken} onChange={(e) => { setNumber(e.target.value); setNumberTouched(true); }} />
@@ -171,7 +186,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
         <div className="row" style={{ marginBottom: 8 }}>
           <div style={{ flex: 1, minWidth: 240 }}>
             <Combo<Product> ariaLabel="Ajouter un produit" inputRef={productInput} clearOnPick placeholder="Ajouter un produit : tapez sa référence ou sa désignation… (Ctrl+K)"
-              search={(q) => api<Product[]>("/products" + qs({ q }))}
+              search={(q) => searchList<Product>("/products", q, (p) => `${p.designation} ${p.reference}`)}
               render={(p) => <><span>{p.reference}{p.designation && " · " + p.designation}</span><span className="muted small num"><strong>{formatCents(p.unitPriceTtcCents)} TTC</strong> · {formatCents(htFromTtc(p.unitPriceTtcCents, p.vatRateBp))} HT · {formatRate(p.vatRateBp)}</span></>}
               onPick={addProduct} />
           </div>
@@ -180,14 +195,13 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
         </div>
         <div className="table-wrap">
           <table className="lines-table">
-            <thead><tr><th style={{ width: 90 }}>Réf.</th><th>Désignation</th><th style={{ width: 80 }}>Qté</th><th style={{ width: 80 }}>Unité</th><th style={{ width: 120 }}>PU TTC</th><th style={{ width: 90 }}>TVA</th><th className="right" style={{ width: 110 }}>PU HT</th><th className="right" style={{ width: 120 }}>Total TTC</th><th style={{ width: 90 }} /></tr></thead>
+            <thead><tr><th style={{ width: 90 }}>Réf.</th><th>Désignation</th><th style={{ width: 80 }}>Qté</th><th style={{ width: 120 }}>PU TTC</th><th style={{ width: 90 }}>TVA</th><th className="right" style={{ width: 110 }}>PU HT</th><th className="right" style={{ width: 120 }}>Total TTC</th><th style={{ width: 90 }} /></tr></thead>
             <tbody>
               {parsed.map((l, i) => (
                 <tr key={l.key}>
                   <td><input value={l.reference} onChange={(e) => setLine(l.key, { reference: e.target.value })} aria-label="Référence" /></td>
                   <td><input className="designation" value={l.designation} onChange={(e) => setLine(l.key, { designation: e.target.value })} aria-label="Désignation" aria-invalid={!l.designation.trim()} /></td>
                   <td><input inputMode="decimal" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} aria-label="Quantité" aria-invalid={!l.quantityMilli} /></td>
-                  <td><input value={l.unit} onChange={(e) => setLine(l.key, { unit: e.target.value })} aria-label="Unité" /></td>
                   <td><input inputMode="decimal" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} aria-label="Prix unitaire TTC" aria-invalid={l.unitPriceTtcCents === null} /></td>
                   <td>
                     <select value={l.vatRateBp} onChange={(e) => setLine(l.key, { vatRateBp: +e.target.value })} aria-label="TVA">
@@ -203,7 +217,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
                   </td>
                 </tr>
               ))}
-              {!lines.length && <tr><td colSpan={9} className="muted">Aucune ligne. Recherchez un produit ci-dessus ou ajoutez une ligne libre.</td></tr>}
+              {!lines.length && <tr><td colSpan={8} className="muted">Aucune ligne. Recherchez un produit ci-dessus ou ajoutez une ligne libre.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -249,7 +263,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
           }}
         />
       )}
-      {newClient && <ClientModal onClose={() => setNewClient(false)} onSaved={(c) => { setNewClient(false); setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />}
+      {newClient && <ClientModal onClose={() => setNewClient(false)} onSaved={(c) => { setNewClient(false); refreshList("/clients").catch(() => {}); setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />}
     </form>
   );
 }

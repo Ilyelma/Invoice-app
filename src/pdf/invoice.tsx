@@ -145,7 +145,7 @@ function ClassiqueV1({ inv, logo }: { inv: PdfInvoice; logo: Buffer | null }) {
   const co = inv.companySnapshot as CompanySnap;
   const cl = inv.clientSnapshot as ClientSnap;
   const color = co.color || "#1f2937";
-  const cols = [["Réf.", "10%"], ["Désignation", "40%"], ["Qté", "8%"], ["Unité", "8%"], ["PU HT", "12%"], ["TVA", "8%"], ["Total HT", "14%"]] as const;
+  const cols = [["Réf.", "10%"], ["Désignation", "48%"], ["Qté", "8%"], ["PU HT", "12%"], ["TVA", "8%"], ["Total HT", "14%"]] as const;
   return (
     <Page size="A4" style={cl1.page}>
       <View style={cl1.head}>
@@ -170,12 +170,12 @@ function ClassiqueV1({ inv, logo }: { inv: PdfInvoice; logo: Buffer | null }) {
         </View>
       </View>
       <View style={{ flexDirection: "row", backgroundColor: color }} fixed>
-        {cols.map(([h, w], i) => <Text key={h} style={[cl1.th, { width: w, textAlign: i >= 2 && i !== 3 ? "right" : "left" }]}>{h}</Text>)}
+        {cols.map(([h, w], i) => <Text key={h} style={[cl1.th, { width: w, textAlign: i >= 2 ? "right" : "left" }]}>{h}</Text>)}
       </View>
       {inv.lines.map((l, k) => (
         <View key={k} style={{ flexDirection: "row" }} wrap={false}>
-          {[l.reference, l.designation, formatQuantity(l.quantityMilli), l.unit, money(l.unitPriceHtCents), formatRate(l.vatRateBp), money(l.totalHtCents)].map((v, i) => (
-            <Text key={i} style={[cl1.td, { width: cols[i][1], textAlign: i >= 2 && i !== 3 ? "right" : "left" }]}>{v}</Text>
+          {[l.reference, l.designation, formatQuantity(l.quantityMilli), money(l.unitPriceHtCents), formatRate(l.vatRateBp), money(l.totalHtCents)].map((v, i) => (
+            <Text key={i} style={[cl1.td, { width: cols[i][1], textAlign: i >= 2 ? "right" : "left" }]}>{v}</Text>
           ))}
         </View>
       ))}
