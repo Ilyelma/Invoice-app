@@ -112,7 +112,8 @@ function DailyChart({ from, to, days, unit }: { from: Date; to: Date; days: Day[
   const series: Day[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) series.push(byDate.get(iso(d)) ?? { date: iso(d), count: 0, ttcCents: 0 });
   const today = iso(new Date());
-  const max = Math.max(...series.map((d) => d.ttcCents), 1);
+  // Au moins 1,00 : l'échelle (et sa moitié, affichée en graduation) reste en centimes entiers, même sans facture.
+  const max = Math.max(...series.map((d) => d.ttcCents), 100);
   const top = niceStep(max); // 1, 2 ou 5 × 10ⁿ juste au-dessus du maximum
   const W = 720, H = 200, left = 64, bottom = 24, plotW = W - left, plotH = H - bottom - 8;
   const slot = plotW / series.length, barW = Math.max(4, Math.min(24, slot - 4));
