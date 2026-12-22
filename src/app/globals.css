@@ -132,7 +132,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .shell { display: flex; min-height: 100vh; }
 .sidebar {
   width: 256px; background: var(--panel); color: var(--text-2); display: flex; flex-direction: column; gap: 28px;
-  padding: 24px 20px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; border-right: 0; box-shadow: 1px 0 0 var(--line); overflow-y: auto;
+  padding: 24px 20px; flex-shrink: 0; position: sticky; top: 0; height: 100vh; height: 100dvh; border-right: 0; box-shadow: 1px 0 0 var(--line); overflow-y: auto;
 }
 .company-switch { display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; row-gap: 2px; align-items: center; padding: 4px; }
 .brand-mark {
@@ -166,7 +166,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px);
   border-bottom: 0; box-shadow: 0 1px 0 var(--line); position: sticky; top: 0; z-index: 30;
 }
-.menu-btn { display: none; }
+.menu-btn, .mobile-only { display: none; }
 .content { padding: 32px 40px 64px; max-width: 1440px; }
 .company-badge { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; color: var(--text-2); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); display: inline-block; }
@@ -308,9 +308,25 @@ kbd {
   .menu-btn { display: inline-flex; }
   .company-badge { display: none; }
   .global-search > kbd { display: none; }
-  .content { padding: 16px 12px 32px; }
+  .content { padding: 16px 12px 96px; } /* place pour le badge Netlify en bas */
   .totals { min-width: 0; width: 100%; }
   h1 { font-size: 24px; }
+  .mobile-only { display: inline-flex; }
+  /* Téléphone : raccourcis clavier inutiles */
+  .kbd-hint, .btn-secondary kbd { display: none; }
+  /* Lignes de facture en fiches : désignation en haut, puis 3 champs par rangée, libellé au-dessus */
+  .lines-table, .lines-table tbody { display: block; }
+  .lines-table thead { display: none; }
+  .lines-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px; border-bottom: 1px solid var(--line-strong); }
+  .lines-table tr:last-child { border-bottom: 0; }
+  .lines-table td { display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; border: 0; padding: 0; min-width: 0; text-align: left; }
+  .lines-table td[data-label]::before { content: attr(data-label); font-size: 12px; line-height: 16px; color: var(--faint); font-weight: 500; }
+  .lines-table td[colspan] { grid-column: 1 / -1; }
+  .lines-table .cell-designation { grid-column: 1 / -1; order: -1; }
+  .lines-table td.right { line-height: 40px; }
+  .lines-table .cell-actions { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; }
+  .lines-table input, .lines-table select { height: 40px; font-size: 16px; } /* 16px : évite le zoom auto d'iOS */
+  .form-actions .btn, .form-actions .btn-secondary { flex: 1; height: 44px; }
 }
 @media print {
   .sidebar, .topbar, .no-print { display: none !important; }
