@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { prisma } from "./db";
 import { AppError } from "./errors";
+import { forgetSessions } from "./auth";
 
 // Ordre d'insertion (parents d'abord). Les sessions ne sont pas sauvegardées.
 const TABLES = ["appSettings", "user", "company", "numberSequence", "taxRate", "client", "category", "product", "invoice", "invoiceLine", "invoiceHistory", "reconciliation", "expense", "auditLog"] as const;
@@ -51,4 +52,5 @@ export async function restoreBackup(text: string) {
       if (rows.length) await (tx[t] as unknown as { createMany: (a: { data: unknown[] }) => Promise<unknown> }).createMany({ data: rows });
     }
   }, { timeout: 120_000 });
+  forgetSessions(); // toutes les sessions ont été supprimées
 }

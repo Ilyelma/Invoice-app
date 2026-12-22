@@ -9,8 +9,9 @@
 //    elle garde une copie figée (snapshot) au moment de l'émission.
 
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "rhel-openssl-3.0.x"] // rhel : fonctions Netlify (AWS Lambda, Node 20+)
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"] // une seule requête SQL pour un include (au lieu d'une par relation) : la base est loin, chaque aller-retour coûte ~0,1 s
+  binaryTargets   = ["native", "rhel-openssl-3.0.x"] // rhel : fonctions Netlify (AWS Lambda, Node 20+)
 }
 
 datasource db {

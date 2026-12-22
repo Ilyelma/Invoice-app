@@ -160,22 +160,31 @@ export async function createInvoice(raw: InvoiceInput, actor: Actor) {
   const input = invoiceInputSchema.parse(raw);
   if (!input.clientId) throw new AppError("Le client est obligatoire.");
   const auto = !input.number;
+  // Lectures faites en parallèle avant la transaction : la base est loin et chaque aller-retour compte.
+  // Les erreurs gardent leur ordre d'origine (entreprise, lignes, client).
+  const [c, r, cl] = await Promise.allSettled([
+    prisma.company.findUnique({ where: { id: input.companyId } }),
+    resolveLines(prisma, input.lines),
+    clientSnapshot(prisma, input.clientId),
+  ]);
+  if (c.status === "rejected") throw c.reason;
+  const company = c.value;
+  if (!company) throw new AppError("Entreprise introuvable.", 404);
+  if (r.status === "rejected") throw r.reason;
+  if (cl.status === "rejected") throw cl.reason;
+  const { lines, vatRateBp, totals } = r.value;
+  const client = cl.value;
   // En numérotation automatique, un conflit concurrent (même suggestion) relance avec le numéro suivant.
   for (let attempt = 0; ; attempt++) {
     try {
+      const year = toDate(input.issueDate).getUTCFullYear();
+      let number = input.number!;
+      if (auto) {
+        const s = await sequenceState(prisma, company, year);
+        number = formatInvoiceNumber(company, year, suggestSeq(s.startValue, s.lastValue, s.used));
+      }
+      const seq = parseInvoiceSeq(company, year, number);
       return await prisma.$transaction(async (tx) => {
-        const company = await tx.company.findUnique({ where: { id: input.companyId } });
-        if (!company) throw new AppError("Entreprise introuvable.", 404);
-        const year = toDate(input.issueDate).getUTCFullYear();
-        let number = input.number!;
-        if (auto) {
-          const s = await sequenceState(tx, company, year);
-          number = formatInvoiceNumber(company, year, suggestSeq(s.startValue, s.lastValue, s.used));
-        }
-        const seq = parseInvoiceSeq(company, year, number);
-        const { lines, vatRateBp, totals } = await resolveLines(tx, input.lines);
-        const client = await clientSnapshot(tx, input.clientId);
-
         const invoice = await tx.invoice.create({
           data: {
             companyId: company.id, number, seq, seqPeriod: seq ? String(year) : null,

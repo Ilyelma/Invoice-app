@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, qs } from "./api";
 import { useSession } from "./session";
-import { ErrorBox, Money, PeriodPicker, currentMonthPeriod, frDate, periodRange, useLoad, type PeriodKind } from "./ui";
+import { ErrorBox, Money, PeriodPicker, currentMonthPeriod, frDate, periodRange, type PeriodKind } from "./ui";
 import { STATUS_LABEL, type Invoice } from "./types";
 
 type Col = { key: string; label: string; sort?: string; right?: boolean; cell: (i: Invoice, cur: string) => React.ReactNode };
@@ -23,6 +23,13 @@ const COLS_KEY = "colonnes-factures"; // choix propre à chaque appareil
 const DEFAULT_HIDDEN = ["payment"];
 
 type List = { items: Invoice[]; total: number; page: number; perPage: number };
+
+// Pages déjà vues gardées en mémoire : affichées tout de suite, puis rafraîchies en fond.
+const cache = new Map<string, List>();
+const remember = (url: string, l: List) => {
+  cache.delete(url); cache.set(url, l);
+  if (cache.size > 50) cache.delete(cache.keys().next().value!); // les plus anciennes partent
+};
 
 /**
  * Liste filtrable des factures.
@@ -55,7 +62,17 @@ export function InvoiceList({ mode }: { mode: "factures" | "archive" }) {
   const cols = COLUMNS.filter((c) => !hidden.includes(c.key));
   const { from, to } = periodRange(period.kind, period.year, period.index, period.from, period.to);
   const filters = { companyId: cid, from, to, q, status, clientId };
-  const { data, error } = useLoad(() => api<List>("/invoices" + qs({ ...filters, page, perPage: 50, sort: sort.by, dir: sort.dir })), [cid, from, to, q, status, clientId, page, sort.by, sort.dir]);
+  const url = "/invoices" + qs({ ...filters, page, perPage: 50, sort: sort.by, dir: sort.dir });
+  const [data, setData] = useState<List | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    const hit = cache.get(url);
+    if (hit) setData(hit);
+    setError("");
+    api<List>(url).then((d) => { remember(url, d); if (alive) setData(d); }).catch((e) => alive && setError(e.message));
+    return () => { alive = false; };
+  }, [url]);
   const reset = <T,>(fn: (v: T) => void) => (v: T) => { fn(v); setPage(1); };
   const pages = data ? Math.max(1, Math.ceil(data.total / data.perPage)) : 1;
   const cur = companies.find((c) => c.id === cid)?.currencyLabel ?? "";

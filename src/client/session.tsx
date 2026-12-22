@@ -29,8 +29,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
 
   const reload = useCallback(async () => {
-    const [m, cs, tr, cat] = await Promise.all([api<Me>("/auth/me"), api<Company[]>("/companies"), api<TaxRate[]>("/tax-rates"), api<Category[]>("/categories")]);
-    setMe(m); setCompanies(cs); setTaxRates(tr); setCategories(cat);
+    const s = await api<{ me: Me; companies: Company[]; taxRates: TaxRate[]; categories: Category[] }>("/session");
+    setMe(s.me); setCompanies(s.companies); setTaxRates(s.taxRates); setCategories(s.categories);
   }, []);
 
   useEffect(() => {

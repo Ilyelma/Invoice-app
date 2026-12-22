@@ -10,16 +10,15 @@ export const dashboardSchema = z.object({
 });
 
 async function totals(where: Prisma.InvoiceWhereInput) {
-  const [all, byStatus] = await Promise.all([
-    prisma.invoice.aggregate({ where, _count: true, _sum: { totalHtCents: true, totalVatCents: true, totalTtcCents: true } }),
-    prisma.invoice.groupBy({ by: ["status"], where, _count: true, _sum: { totalTtcCents: true } }),
-  ]);
+  // Une seule requête : les totaux de la période sont la somme des deux statuts.
+  const byStatus = await prisma.invoice.groupBy({ by: ["status"], where, _count: true, _sum: { totalHtCents: true, totalVatCents: true, totalTtcCents: true } });
+  const sum = (k: "totalHtCents" | "totalVatCents" | "totalTtcCents") => byStatus.reduce((t, b) => t + (b._sum[k] ?? 0n), 0n);
   const st = (s: "PAYEE" | "NON_PAYEE") => {
     const g = byStatus.find((b) => b.status === s);
     return { count: g?._count ?? 0, ttcCents: g?._sum.totalTtcCents ?? 0n };
   };
   return {
-    count: all._count, htCents: all._sum.totalHtCents ?? 0n, vatCents: all._sum.totalVatCents ?? 0n, ttcCents: all._sum.totalTtcCents ?? 0n,
+    count: byStatus.reduce((t, b) => t + b._count, 0), htCents: sum("totalHtCents"), vatCents: sum("totalVatCents"), ttcCents: sum("totalTtcCents"),
     paid: st("PAYEE"), unpaid: st("NON_PAYEE"),
   };
 }

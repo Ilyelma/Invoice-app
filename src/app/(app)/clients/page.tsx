@@ -1,17 +1,22 @@
 "use client";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { api, qs } from "@/client/api";
+import { api } from "@/client/api";
+import { useList } from "@/client/lists";
 import { useSession } from "@/client/session";
 import { ClientModal } from "@/client/client-form";
-import { ErrorBox, useAction, useLoad } from "@/client/ui";
+import { ErrorBox, useAction } from "@/client/ui";
 import type { Client } from "@/client/types";
 
 export default function ClientsPage() {
   const { canWrite } = useSession();
   const [q, setQ] = useState("");
   const [archived, setArchived] = useState<"0" | "1" | "all">("0");
-  const { data, error, reload } = useLoad(() => api<Client[]>("/clients" + qs({ q, archived })), [q, archived]);
+  const { items, error, reload } = useList<Client>("/clients");
+  // Filtres appliqués dans le navigateur (mêmes règles que le serveur) : instantanés
+  const n = q.trim().toLowerCase();
+  const data = items?.filter((c) => (archived === "all" || c.archived === (archived === "1"))
+    && (!n || c.name.toLowerCase().includes(n) || c.code.toLowerCase().includes(n)));
   const [edit, setEdit] = useState<Client | "new" | null>(null);
   const act = useAction();
 

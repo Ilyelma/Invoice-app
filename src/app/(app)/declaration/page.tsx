@@ -1,7 +1,7 @@
 "use client";
 import { ArrowDown, ArrowUp, Check, Plus, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, qs } from "@/client/api";
 import { useSession } from "@/client/session";
 import { ErrorBox, Money, PeriodPicker, currentMonthPeriod, frDate, frDateTime, periodRange, today, useAction, useLoad } from "@/client/ui";
@@ -33,7 +33,7 @@ const DEFAULT_COLS: ColPrefs = { order: COLUMNS.map((c) => c.key), hidden: ["pay
 const plain = (cents: number) => formatCents(cents).replace(/\u202f/g, "");
 
 export default function DeclarationPage() {
-  const { company, canWrite } = useSession();
+  const { company, canWrite, me } = useSession();
   const [period, setPeriod] = useState(currentMonthPeriod());
   const [filter, setFilter] = useState("toutes");
   const [q, setQ] = useState("");
@@ -44,7 +44,8 @@ export default function DeclarationPage() {
   const [showCols, setShowCols] = useState(false);
   const { from, to } = periodRange(period.kind, period.year, period.index, period.from, period.to);
   const params = { companyId: company.id, from, to, filter };
-  const { data, error, reload } = useLoad(() => (from && to ? api<Declaration>("/declaration" + qs(params)) : Promise.resolve(null)), [company.id, from, to, filter]);
+  // Toute la période est chargée une fois : filtres et pointage se font ensuite sans attendre le serveur.
+  const { data, error, reload, setData } = useLoad(() => (from && to ? api<Declaration>("/declaration" + qs({ companyId: company.id, from, to })) : Promise.resolve(null)), [company.id, from, to]);
   const act = useAction();
   const cur = company.currencyLabel;
   const rates = data?.totals.byRate.map((r) => r.vatRateBp) ?? [];
@@ -61,17 +62,40 @@ export default function DeclarationPage() {
   const moveCol = (i: number, d: number) => { const o = [...cols.order]; [o[i], o[i + d]] = [o[i + d], o[i]]; saveCols({ ...cols, order: o }); };
   const visible = cols.order.filter((k) => !cols.hidden.includes(k));
 
-  const reconcile = (id: string, body: { checked?: boolean; note?: string }) =>
-    act.run(async () => { await api(`/invoices/${id}/reconciliation`, { method: "PUT", body }); reload(); });
-  const checkBatch = (b: string) => act.run(async () => {
-    const todo = data!.rows.filter((r) => r.chequeBatch === b && !r.checked);
-    await Promise.all(todo.map((r) => api(`/invoices/${r.id}/reconciliation`, { method: "PUT", body: { checked: true } })));
-    reload();
-  });
+  const queue = useRef(new Map<string, Promise<unknown>>());
+  // Pointage affiché tout de suite, enregistré en arrière-plan ; en cas d'échec, la page est rechargée depuis le serveur.
+  const patchRows = (ids: string[], body: { checked?: boolean; note?: string }) => {
+    setData((d) => d && { ...d, rows: d.rows.map((r) => !ids.includes(r.id) ? r : {
+      ...r, ...body,
+      ...(body.checked === undefined ? {} : body.checked
+        ? { checkedAt: new Date().toISOString(), checkedByName: me.name, modifiedAfterCheck: false }
+        : { checkedAt: null, checkedByName: "", modifiedAfterCheck: false }),
+    }) });
+    // Envois d'une même facture à la suite : deux clics rapides arrivent au serveur dans l'ordre
+    for (const id of ids) {
+      const next = (queue.current.get(id) ?? Promise.resolve()).then(() => api(`/invoices/${id}/reconciliation`, { method: "PUT", body }));
+      queue.current.set(id, next.catch(() => {}));
+      next.catch((e) => { act.setError((e as Error).message); reload(); });
+    }
+  };
+  const reconcile = (id: string, body: { checked?: boolean; note?: string }) => patchRows([id], body);
+  const checkBatch = (b: string) => patchRows(data!.rows.filter((r) => r.chequeBatch === b && !r.checked).map((r) => r.id), { checked: true });
 
-  // Filtres d'affichage (le pointage est filtré par le serveur, le reste ici)
+  // Compteurs et remises recalculés ici pour suivre le pointage instantané
+  const all = data?.rows ?? [];
+  const remainingToCheck = all.filter((r) => !r.checked).length;
+  const modifiedAfterCheck = all.filter((r) => r.modifiedAfterCheck).length;
+  const chequeBatches = [...all.reduce((m, r) => {
+    if (!r.chequeBatch) return m;
+    const b = m.get(r.chequeBatch) ?? { chequeBatch: r.chequeBatch, count: 0, checked: 0, ttcCents: 0 };
+    b.count++; b.checked += r.checked ? 1 : 0; b.ttcCents += r.ttcCents;
+    return m.set(r.chequeBatch, b);
+  }, new Map<string, Batch>()).values()];
+
+  // Filtres d'affichage, tous dans le navigateur
   const needle = q.trim().toLowerCase();
-  const rows = (data?.rows ?? []).filter((r) =>
+  const rows = all.filter((r) =>
+    (filter === "toutes" || (filter === "pointees") === r.checked) &&
     (!needle || r.number.toLowerCase().includes(needle) || r.clientName.toLowerCase().includes(needle)) &&
     (!status || r.status === status) &&
     (!batch || (batch === "-" ? !r.chequeBatch : r.chequeBatch === batch)));
@@ -91,7 +115,7 @@ export default function DeclarationPage() {
     switch (k) {
       case "tick": return (
         <td key={k}>
-          <button className="tick" aria-pressed={r.checked} disabled={!canWrite || act.busy} onClick={() => reconcile(r.id, { checked: !r.checked })}
+          <button className="tick" aria-pressed={r.checked} disabled={!canWrite} onClick={() => reconcile(r.id, { checked: !r.checked })}
             aria-label={`${r.checked ? "Dépointer" : "Pointer"} ${r.number}`} title={r.checked ? "Pointée : montant retrouvé sur le relevé" : "Pointer"}>
             <Check size={16} strokeWidth={2} aria-hidden />
           </button>
@@ -126,7 +150,7 @@ export default function DeclarationPage() {
     <>
     {first && <tr><td colSpan={colCount}>{label}</td></tr>}
     <tr>
-      {!first && <td colSpan={lead}>{label}</td>}
+      {!first && <td colSpan={lead} style={{ whiteSpace: "nowrap" }}>{label}</td>}
       {visible.slice(first ? 0 : lead).map((k) =>
         k === "ht" ? <td key={k} className="right"><Money cents={t.htCents} /></td>
           : k === "tva" ? rates.map((rate) => <td key={"tva" + rate} className="right"><Money cents={t.vat(rate)} /></td>)
@@ -185,8 +209,8 @@ export default function DeclarationPage() {
       {data && (
         <>
           <div className="row" style={{ marginBottom: 12 }}>
-            <span className={"badge " + (data.remainingToCheck ? "no" : "ok")}>Reste à pointer : {data.remainingToCheck} / {data.totals.count}</span>
-            {data.modifiedAfterCheck > 0 && <span className="badge alert">{data.modifiedAfterCheck} facture(s) modifiée(s) après pointage : à revérifier</span>}
+            <span className={"badge " + (remainingToCheck ? "no" : "ok")}>Reste à pointer : {remainingToCheck} / {data.totals.count}</span>
+            {modifiedAfterCheck > 0 && <span className="badge alert">{modifiedAfterCheck} facture(s) modifiée(s) après pointage : à revérifier</span>}
           </div>
           <div className="table-wrap">
             <table>
@@ -207,34 +231,20 @@ export default function DeclarationPage() {
 
           <div className="row" style={{ alignItems: "flex-start", marginTop: 16, gap: 16 }}>
             <div className="card" style={{ flex: "1 1 420px", maxWidth: 560, margin: 0 }}>
-              <h2>Récapitulatif TVA</h2>
-              <table>
-                <thead><tr><th>Taux</th><th className="right">Factures</th><th className="right">Base HT</th><th className="right">TVA</th><th className="right">TTC</th></tr></thead>
-                <tbody>
-                  {data.totals.byRate.map((r) => (
-                    <tr key={r.vatRateBp}><td>{formatRate(r.vatRateBp)}</td><td className="right">{r.count}</td><td className="right"><Money cents={r.htCents} /></td><td className="right"><Money cents={r.vatCents} /></td><td className="right"><Money cents={r.ttcCents} /></td></tr>
-                  ))}
-                </tbody>
-                <tfoot><tr><td>Total</td><td className="right">{data.totals.count}</td><td className="right"><Money cents={data.totals.htCents} /></td><td className="right"><Money cents={data.totals.vatCents} /></td><td className="right"><Money cents={data.totals.ttcCents} label={cur} /></td></tr></tfoot>
-              </table>
-              <p className="muted small">Les totaux portent sur toute la période, quels que soient les filtres.</p>
-            </div>
-
-            <div className="card" style={{ flex: "1 1 420px", maxWidth: 560, margin: 0 }}>
               <h2>Remises de chèques</h2>
-              {data.chequeBatches.length === 0 ? (
+              {chequeBatches.length === 0 ? (
                 <p className="muted small">Aucune remise sur la période. Indiquez la remise dans la facture (paiement par chèque) : les chèques déposés ensemble sont totalisés ici, comme sur le relevé.</p>
               ) : (
                 <table>
                   <thead><tr><th>Remise</th><th className="right">Chèques</th><th className="right">Total TTC</th><th>Pointage</th></tr></thead>
                   <tbody>
-                    {data.chequeBatches.map((b) => (
+                    {chequeBatches.map((b) => (
                       <tr key={b.chequeBatch}>
                         <td><button className="chip" onClick={() => setBatch(b.chequeBatch)} title="Afficher ses factures">{b.chequeBatch}</button></td>
                         <td className="right">{b.count}</td>
                         <td className="right"><strong><Money cents={b.ttcCents} label={cur} /></strong></td>
                         <td>{b.checked === b.count ? <span className="badge ok">Pointée</span>
-                          : <button className="btn-ghost small" disabled={!canWrite || act.busy} onClick={() => checkBatch(b.chequeBatch)}
+                          : <button className="btn-ghost small" disabled={!canWrite} onClick={() => checkBatch(b.chequeBatch)}
                             title="Le total est sur le relevé : pointer tous ses chèques">Pointer la remise{b.checked ? ` (${b.checked}/${b.count})` : ""}</button>}</td>
                       </tr>
                     ))}
@@ -244,7 +254,8 @@ export default function DeclarationPage() {
             </div>
           </div>
 
-          <Expenses expenses={data.expenses} totalCents={data.expensesTotalCents} companyId={company.id} cur={cur} canWrite={canWrite} defaultDate={to <= today() ? to : today()} onChange={reload} />
+          <Expenses expenses={data.expenses} companyId={company.id} cur={cur} canWrite={canWrite} defaultDate={to <= today() ? to : today()}
+            onChange={(expenses) => setData((d) => d && { ...d, expenses })} />
         </>
       )}
     </>
@@ -252,9 +263,11 @@ export default function DeclarationPage() {
 }
 
 /** Dépenses de l'entreprise relevées sur le relevé, saisies à la main. */
-function Expenses({ expenses, totalCents, companyId, cur, canWrite, defaultDate, onChange }: {
-  expenses: Expense[]; totalCents: number; companyId: string; cur: string; canWrite: boolean; defaultDate: string; onChange: () => void;
+function Expenses({ expenses, companyId, cur, canWrite, defaultDate, onChange }: {
+  expenses: Expense[]; companyId: string; cur: string; canWrite: boolean; defaultDate: string; onChange: (expenses: Expense[]) => void;
 }) {
+  const totalCents = expenses.reduce((s, e) => s + e.amountCents, 0);
+  const sorted = (l: Expense[]) => [...l].sort((a, b) => a.date.localeCompare(b.date));
   const act = useAction();
   const blank = { date: defaultDate, label: "", amount: "", note: "" };
   const [draft, setDraft] = useState(blank);
@@ -263,18 +276,18 @@ function Expenses({ expenses, totalCents, companyId, cur, canWrite, defaultDate,
   const save = (e: Expense, p: Partial<{ date: string; label: string; amount: string; note: string }>) => act.run(async () => {
     const amountCents = p.amount === undefined ? e.amountCents : parseCents(p.amount);
     if (amountCents === null) throw new Error("Montant invalide.");
-    await api(`/expenses/${e.id}`, { method: "PUT", body: { date: p.date ?? e.date.slice(0, 10), label: p.label ?? e.label, amountCents, note: p.note ?? e.note } });
-    onChange();
+    const saved = await api<Expense>(`/expenses/${e.id}`, { method: "PUT", body: { date: p.date ?? e.date.slice(0, 10), label: p.label ?? e.label, amountCents, note: p.note ?? e.note } });
+    onChange(sorted(expenses.map((x) => (x.id === e.id ? saved : x))));
   });
   const add = () => act.run(async () => {
     const amountCents = parseCents(draft.amount);
     if (!draft.label.trim()) throw new Error("Le nom du fournisseur est obligatoire.");
     if (amountCents === null) throw new Error("Montant invalide.");
-    await api("/expenses", { body: { companyId, date: draft.date, label: draft.label, amountCents, note: draft.note } });
+    const saved = await api<Expense>("/expenses", { body: { companyId, date: draft.date, label: draft.label, amountCents, note: draft.note } });
     setDraft({ ...blank, date: draft.date });
-    onChange();
+    onChange(sorted([...expenses, saved]));
   });
-  const remove = (e: Expense) => act.run(async () => { await api(`/expenses/${e.id}`, { method: "DELETE" }); onChange(); });
+  const remove = (e: Expense) => act.run(async () => { await api(`/expenses/${e.id}`, { method: "DELETE" }); onChange(expenses.filter((x) => x.id !== e.id)); });
 
   return (
     <div className="card" style={{ marginTop: 16 }}>

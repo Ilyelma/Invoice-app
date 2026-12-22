@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { prisma } from "./db";
 import { AppError } from "./errors";
-import { checkPasswordRules, hashPassword } from "./auth";
+import { checkPasswordRules, forgetSessions, hashPassword } from "./auth";
 import { required, text } from "./validation";
 
 const publicUser = { id: true, login: true, name: true, role: true, active: true, createdAt: true } as const;
@@ -27,7 +27,7 @@ export async function saveUser(id: string | null, raw: unknown, currentUserId: s
   const clash = await prisma.user.findUnique({ where: { login: data.login } });
   if (clash && clash.id !== id) throw new AppError(`L'identifiant ${data.login} est déjà utilisé.`, 409);
   const full = { ...data, ...(password ? { passwordHash: await hashPassword(password) } : {}) };
-  return prisma.$transaction(async (tx) => {
+  const saved = await prisma.$transaction(async (tx) => {
     const u = id
       ? await tx.user.update({ where: { id }, data: full, select: publicUser })
       : await tx.user.create({ data: { ...full, passwordHash: full.passwordHash! }, select: publicUser });
@@ -35,11 +35,14 @@ export async function saveUser(id: string | null, raw: unknown, currentUserId: s
     if (id && (password || !data.active)) await tx.session.deleteMany({ where: { userId: id } });
     return u;
   });
+  forgetSessions(); // rôle, état ou mot de passe changé : relire en base
+  return saved;
 }
 
 export async function deleteUser(id: string, currentUserId: string) {
   if (id === currentUserId) throw new AppError("Vous ne pouvez pas supprimer votre propre compte.");
   await prisma.user.delete({ where: { id } });
+  forgetSessions();
 }
 
 /** Changement de son propre mot de passe. */

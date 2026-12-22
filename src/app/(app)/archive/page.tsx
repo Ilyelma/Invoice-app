@@ -23,7 +23,7 @@ type Deleted = { id: string; userName: string; createdAt: string; data: { number
 /** Journal des factures supprimées (numéros libérés), pour expliquer les trous au comptable. */
 function DeletedInvoices() {
   const { company } = useSession();
-  const { data, error } = useLoad(() => api<Deleted[]>("/audit" + qs({ companyId: company.id })), [company.id]);
+  const { data, error } = useLoad(() => api<Deleted[]>("/audit" + qs({ companyId: company.id })), [company.id], `supprimees:${company.id}`);
   const rows = data?.filter((a) => (a as unknown as { action: string }).action === "FACTURE_SUPPRIMEE") ?? [];
   return (
     <section className="card" style={{ marginTop: 24 }}>
