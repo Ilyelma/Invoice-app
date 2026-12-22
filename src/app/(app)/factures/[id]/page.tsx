@@ -12,14 +12,17 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const router = useRouter();
   const { canWrite, company } = useSession();
-  const { data: inv, error, reload } = useLoad(() => api<Invoice>(`/invoices/${id}`), [id]);
+  const { data: inv, error, reload, setData } = useLoad(() => api<Invoice>(`/invoices/${id}`), [id]);
   const act = useAction();
 
   if (!inv) return <ErrorBox error={error} />;
   const cur = inv.currencyLabel;
   const toggleStatus = () => act.run(async () => {
-    await api(`/invoices/${id}/status`, { method: "PUT", body: { status: inv.status === "PAYEE" ? "NON_PAYEE" : "PAYEE" } });
-    reload();
+    const status = inv.status === "PAYEE" ? "NON_PAYEE" : "PAYEE";
+    setData({ ...inv, status }); // affiché tout de suite, enregistré ensuite
+    try { await api(`/invoices/${id}/status`, { method: "PUT", body: { status } }); }
+    catch (e) { setData(inv); throw e; }
+    reload(); // historique à jour, en fond
   });
   const remove = () => act.run(async () => {
     const typed = prompt(`Supprimer définitivement la facture ${inv.number} (${formatCents(inv.totalTtcCents)} ${cur} TTC) ?\n\nLe numéro redeviendra libre et la suppression sera inscrite au journal d'audit.\nPour confirmer, tapez le numéro de la facture :`);

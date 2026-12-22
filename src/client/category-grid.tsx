@@ -1,7 +1,7 @@
 "use client";
 // Saisie rapide : tous les produits d'une catégorie avec une case quantité, pour remplir beaucoup de lignes d'un coup.
-import { useEffect, useMemo, useState } from "react";
-import { api, qs } from "./api";
+import { useMemo, useState } from "react";
+import { useList } from "./lists";
 import { useSession } from "./session";
 import { ErrorBox, Modal, Money } from "./ui";
 import type { Product } from "./types";
@@ -15,20 +15,13 @@ export function CategoryGrid({ lines, invoiceRate, onClose, onApply }: {
 }) {
   const { categories } = useSession();
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
-  const [products, setProducts] = useState<Product[] | null>(null);
-  const [error, setError] = useState("");
-  const [seen, setSeen] = useState<Map<string, Product>>(new Map()); // produits vus dans toutes les catégories parcourues
+  // Produits actifs déjà en mémoire (chargés avec le formulaire) : changer de catégorie est instantané.
+  const { items, error } = useList<Product>("/products");
+  const seen = useMemo(() => new Map((items ?? []).filter((p) => !p.archived).map((p) => [p.id, p])), [items]);
+  const products = items ? [...seen.values()].filter((p) => !categoryId || p.categoryId === (categoryId === "none" ? null : categoryId)) : null;
   const [qty, setQty] = useState<Record<string, string>>(() =>
     Object.fromEntries(lines.filter((l) => l.productId).map((l) => [l.productId!, l.qty])));
   const existing = useMemo(() => new Map(lines.filter((l) => l.productId).map((l) => [l.productId!, l])), [lines]);
-
-  useEffect(() => {
-    setProducts(null);
-    api<Product[]>("/products" + qs({ categoryId })).then((ps) => {
-      setProducts(ps);
-      setSeen((m) => new Map([...m, ...ps.map((p) => [p.id, p] as const)]));
-    }).catch((e) => setError(e.message));
-  }, [categoryId]);
 
   // Taux de la facture : celui des lignes déjà présentes, sinon celui des premières quantités saisies.
   const chosenRates = new Set([...(invoiceRate !== null ? [invoiceRate] : []),

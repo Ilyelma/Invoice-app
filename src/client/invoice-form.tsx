@@ -275,7 +275,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
           }}
         />
       )}
-      {newClient && <ClientModal onClose={() => setNewClient(false)} onSaved={(c) => { setNewClient(false); refreshList("/clients").catch(() => {}); setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />}
+      {newClient && <ClientModal onClose={() => setNewClient(false)} onSaved={(c) => { setNewClient(false); refreshList("/clients", true).catch(() => {}); setClientId(c.id); setClientLabel(`${c.code} · ${c.name}`); }} />}
     </form>
   );
 }

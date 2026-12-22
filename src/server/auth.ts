@@ -29,13 +29,24 @@ export async function login(loginName: string, password: string) {
 }
 
 export async function logout(token: string) {
+  forgetSessions();
   await prisma.session.deleteMany({ where: { id: hashToken(token) } });
 }
 
+// Sessions vérifiées gardées 60 s en mémoire par le serveur : évite un aller-retour vers la base (~0,1 s) à chaque appel.
+// Vidé à la déconnexion et à chaque changement d'utilisateur ; une autre instance du serveur peut garder l'ancien état ≤ 60 s.
+const SESSION_CACHE_MS = 60_000;
+const sessionCache = new Map<string, { user: User; until: number }>();
+export const forgetSessions = () => sessionCache.clear();
+
 export async function userFromToken(token: string | undefined): Promise<User | null> {
   if (!token) return null;
-  const s = await prisma.session.findUnique({ where: { id: hashToken(token) }, include: { user: true } });
-  if (!s || s.expiresAt < new Date() || !s.user.active) return null;
+  const id = hashToken(token);
+  const hit = sessionCache.get(id);
+  if (hit && hit.until > Date.now()) return hit.user;
+  const s = await prisma.session.findUnique({ where: { id }, include: { user: true } });
+  if (!s || s.expiresAt < new Date() || !s.user.active) { sessionCache.delete(id); return null; }
+  sessionCache.set(id, { user: s.user, until: Math.min(Date.now() + SESSION_CACHE_MS, s.expiresAt.getTime()) });
   return s.user;
 }
 

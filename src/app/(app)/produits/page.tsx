@@ -1,9 +1,10 @@
 "use client";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { api, qs } from "@/client/api";
+import { api } from "@/client/api";
+import { useList } from "@/client/lists";
 import { useSession } from "@/client/session";
-import { ErrorBox, Modal, Money, useAction, useLoad } from "@/client/ui";
+import { ErrorBox, Modal, Money, useAction } from "@/client/ui";
 import type { Product } from "@/client/types";
 import { formatCents, formatRate, htFromTtc, parseCents } from "@/lib/money";
 
@@ -14,7 +15,12 @@ export default function ProductsPage() {
   const [q, setQ] = useState("");
   const [archived, setArchived] = useState<"0" | "1" | "all">("0");
   const [categoryId, setCategoryId] = useState("");
-  const { data, error, reload } = useLoad(() => api<Product[]>("/products" + qs({ q, archived, categoryId })), [q, archived, categoryId]);
+  const { items, error, reload } = useList<Product>("/products");
+  // Filtres appliqués dans le navigateur (mêmes règles que le serveur) : instantanés
+  const n = q.trim().toLowerCase();
+  const data = items?.filter((p) => (archived === "all" || p.archived === (archived === "1"))
+    && (!categoryId || p.categoryId === (categoryId === "none" ? null : categoryId))
+    && (!n || p.designation.toLowerCase().includes(n) || p.reference.toLowerCase().includes(n)));
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
   const act = useAction();

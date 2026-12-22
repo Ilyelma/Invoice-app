@@ -32,15 +32,19 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** Charge une ressource de l'API ; `reload` pour rafraîchir. */
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
-  const [data, setData] = useState<T | null>(null);
+const loaded = new Map<string, unknown>();
+
+/** Charge une ressource de l'API ; `reload` pour rafraîchir.
+ *  `key` : la dernière réponse pour cette clé s'affiche tout de suite au retour sur la page, puis est rafraîchie en fond. */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[], key?: string) {
+  const [data, setData] = useState<T | null>(() => (key && (loaded.get(key) as T)) || null);
   const [error, setError] = useState("");
   const [n, setN] = useState(0);
   useEffect(() => {
     let alive = true;
     setError("");
-    load().then((d) => alive && setData(d)).catch((e) => alive && setError(e.message));
+    if (key && loaded.has(key)) setData(loaded.get(key) as T);
+    load().then((d) => { if (key) loaded.set(key, d); if (alive) setData(d); }).catch((e) => alive && setError(e.message));
     return () => { alive = false; };
   }, [...deps, n]); // eslint-disable-line react-hooks/exhaustive-deps
   return { data, error, reload: () => setN((x) => x + 1), setData };

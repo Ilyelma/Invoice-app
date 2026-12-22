@@ -54,7 +54,7 @@ export default function DashboardPage() {
   const row1 = ["chart", "unpaidList"].filter(show).length, row2 = ["latest", "top"].filter(show).length;
   const cur = range(kind, offset), prev = range(kind, offset - 1);
   const params = { companyId: company.id, from: iso(cur.from), to: iso(cur.to), prevFrom: iso(prev.from), prevTo: iso(prev.to) };
-  const { data, error } = useLoad(() => api<Dashboard>("/dashboard" + qs(params)), [company.id, params.from, params.to]);
+  const { data, error } = useLoad(() => api<Dashboard>("/dashboard" + qs(params)), [company.id, params.from, params.to], `tableau:${company.id}:${params.from}:${params.to}`);
   const label = kind === "mois" ? `${MONTHS[cur.from.getMonth()]} ${cur.from.getFullYear()}` : `Semaine du ${frDate(iso(cur.from))}`;
   const unit = company.currencyLabel;
   const prevName = kind === "mois" ? "le mois précédent" : "la semaine précédente";
