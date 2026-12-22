@@ -268,7 +268,7 @@ function Expenses({ expenses, totalCents, companyId, cur, canWrite, defaultDate,
   });
   const add = () => act.run(async () => {
     const amountCents = parseCents(draft.amount);
-    if (!draft.label.trim()) throw new Error("Le libellé est obligatoire.");
+    if (!draft.label.trim()) throw new Error("Le nom du fournisseur est obligatoire.");
     if (amountCents === null) throw new Error("Montant invalide.");
     await api("/expenses", { body: { companyId, date: draft.date, label: draft.label, amountCents, note: draft.note } });
     setDraft({ ...blank, date: draft.date });
@@ -282,13 +282,13 @@ function Expenses({ expenses, totalCents, companyId, cur, canWrite, defaultDate,
       <ErrorBox error={act.error} />
       <div className="table-wrap">
         <table>
-          <thead><tr><th style={{ width: 160 }}>Date</th><th>Libellé</th><th className="right" style={{ width: 160 }}>Montant</th><th>Note</th><th style={{ width: 48 }} /></tr></thead>
+          <thead><tr><th style={{ width: 160 }}>Date</th><th>Fournisseur</th><th className="right" style={{ width: 160 }}>Montant</th><th>Note</th><th style={{ width: 48 }} /></tr></thead>
           <tbody>
             {expenses.map((e) => (
               <tr key={e.id + e.amountCents + e.date + e.label + e.note}>
                 <td><input type="date" defaultValue={e.date.slice(0, 10)} disabled={!canWrite} aria-label="Date"
                   onBlur={(ev) => ev.target.value && ev.target.value !== e.date.slice(0, 10) && save(e, { date: ev.target.value })} /></td>
-                <td><input defaultValue={e.label} disabled={!canWrite} aria-label="Libellé" onBlur={(ev) => ev.target.value !== e.label && save(e, { label: ev.target.value })} /></td>
+                <td><input defaultValue={e.label} disabled={!canWrite} aria-label="Fournisseur" onBlur={(ev) => ev.target.value !== e.label && save(e, { label: ev.target.value })} /></td>
                 <td><input defaultValue={plain(e.amountCents)} disabled={!canWrite} inputMode="decimal" className="right" aria-label="Montant"
                   onBlur={(ev) => parseCents(ev.target.value) !== e.amountCents && save(e, { amount: ev.target.value })} /></td>
                 <td><input defaultValue={e.note} disabled={!canWrite} aria-label="Note" onBlur={(ev) => ev.target.value !== e.note && save(e, { note: ev.target.value })} /></td>
@@ -298,7 +298,7 @@ function Expenses({ expenses, totalCents, companyId, cur, canWrite, defaultDate,
             {canWrite && (
               <tr>
                 <td><input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} aria-label="Date de la nouvelle dépense" /></td>
-                <td><input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Libellé (ex. Loyer, frais bancaires)" aria-label="Libellé de la nouvelle dépense" /></td>
+                <td><input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Nom du fournisseur" aria-label="Fournisseur de la nouvelle dépense" /></td>
                 <td><input value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} inputMode="decimal" className="right" placeholder="0,00" aria-label="Montant de la nouvelle dépense"
                   onKeyDown={(e) => e.key === "Enter" && add()} /></td>
                 <td><input value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="Réf. opération" aria-label="Note de la nouvelle dépense"
