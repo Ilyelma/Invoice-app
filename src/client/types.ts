@@ -18,7 +18,7 @@ export type InvoiceLine = { id?: string; position: number; productId: string | n
 export type History = { id: string; version: number; action: string; userName: string; createdAt: string; changes: { field: string; before: string; after: string }[] };
 export type Reconciliation = { checked: boolean; checkedAt: string | null; checkedByName: string; note: string; invoiceVersionAtCheck: number | null };
 export type Invoice = {
-  id: string; companyId: string; number: string; issueDate: string; status: Status; paymentMethod: string; notes: string;
+  id: string; companyId: string; number: string; issueDate: string; status: Status; paymentMethod: string; chequeBatch: string; notes: string;
   clientId: string | null; clientName: string; clientSnapshot: Omit<Client, "id" | "notes" | "archived">;
   companySnapshot: Omit<Company, "id" | "logoMime" | "numberPrefix" | "numberSeparator" | "seqDigits" | "archived">;
   currencyLabel: string; vatRateBp: number; totalHtCents: number; totalVatCents: number; totalTtcCents: number; version: number;

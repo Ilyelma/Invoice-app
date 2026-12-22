@@ -85,6 +85,7 @@ model Company {
 
   invoices  Invoice[]
   sequences NumberSequence[]
+  expenses  Expense[]
 }
 
 // Compteur de numérotation par entreprise et par année.
@@ -178,6 +179,7 @@ model Invoice {
   issueDate     DateTime      @db.Date
   status        InvoiceStatus @default(PAYEE)
   paymentMethod String        @default("")
+  chequeBatch   String        @default("") // remise de chèques (ex. « R1 ») : le relevé n'affiche que le total de la remise
   notes         String        @default("")
 
   // Lien informatif vers le client courant (peut disparaître) + copie figée.
@@ -263,6 +265,21 @@ model Reconciliation {
   invoiceVersionAtCheck Int? // version pointée : si la facture a évolué depuis → alerte
   note                  String    @default("")
   updatedAt             DateTime  @updatedAt
+}
+
+// Dépenses de l'entreprise relevées sur le relevé bancaire, saisies à la main dans la déclaration.
+model Expense {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  date        DateTime @db.Date
+  label       String
+  amountCents BigInt
+  note        String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId, date])
 }
 
 // Journal d'audit global (suppressions, opérations sensibles).

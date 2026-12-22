@@ -32,6 +32,7 @@ export const invoiceInputSchema = z.object({
   number: text(50).optional(), // vide = numéro suggéré automatiquement
   status: z.enum(["NON_PAYEE", "PAYEE"]).optional(),
   paymentMethod: text(100).default(""),
+  chequeBatch: text(50).default(""), // remise de chèques
   notes: text(2000).default(""),
   lines: z.array(lineSchema).min(1, "Ajoutez au moins une ligne").max(200, "200 lignes maximum"),
 });
@@ -179,7 +180,7 @@ export async function createInvoice(raw: InvoiceInput, actor: Actor) {
           data: {
             companyId: company.id, number, seq, seqPeriod: seq ? String(year) : null,
             issueDate: toDate(input.issueDate), status: input.status ?? "PAYEE",
-            paymentMethod: input.paymentMethod, notes: input.notes,
+            paymentMethod: input.paymentMethod, chequeBatch: input.chequeBatch, notes: input.notes,
             clientId: input.clientId, clientSnapshot: client, clientName: client.name,
             companySnapshot: companySnapshot(company),
             currencyCode: company.currencyCode, currencyLabel: company.currencyLabel,
@@ -231,6 +232,7 @@ export async function updateInvoice(id: string, raw: InvoiceInput, actor: Actor)
       diff("Client", old.clientName, client.name);
       diff("Statut", STATUS_LABEL[old.status], STATUS_LABEL[input.status ?? old.status]);
       diff("Mode de paiement", old.paymentMethod, input.paymentMethod);
+      diff("Remise de chèques", old.chequeBatch, input.chequeBatch);
       diff("Notes", old.notes, input.notes);
       diff("Lignes", linesText(old.lines), linesText(lines));
       diff("Total HT", formatCents(old.totalHtCents), formatCents(totals.htCents));
@@ -238,8 +240,8 @@ export async function updateInvoice(id: string, raw: InvoiceInput, actor: Actor)
       diff("Total TTC", formatCents(old.totalTtcCents), formatCents(totals.ttcCents));
       if (!changes.length) return old;
 
-      // Le statut seul ne change pas le contenu : pas de nouvelle version (pas d'alerte de pointage).
-      const contentChanged = changes.some((c) => c.field !== "Statut");
+      // Le statut ou la remise seuls ne changent pas le contenu : pas de nouvelle version (pas d'alerte de pointage).
+      const contentChanged = changes.some((c) => c.field !== "Statut" && c.field !== "Remise de chèques");
       const version = contentChanged ? old.version + 1 : old.version;
       await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
       const invoice = await tx.invoice.update({
@@ -247,7 +249,7 @@ export async function updateInvoice(id: string, raw: InvoiceInput, actor: Actor)
         data: {
           number: input.number!, seq, seqPeriod: seq ? String(year) : null,
           issueDate: toDate(input.issueDate), status: input.status ?? old.status,
-          paymentMethod: input.paymentMethod, notes: input.notes,
+          paymentMethod: input.paymentMethod, chequeBatch: input.chequeBatch, notes: input.notes,
           clientId: keepClient ? old.clientId : input.clientId, clientSnapshot: client, clientName: client.name,
           vatRateBp, totalHtCents: totals.htCents, totalVatCents: totals.vatCents, totalTtcCents: totals.ttcCents,
           version,
@@ -338,6 +340,15 @@ export async function listInvoices(raw: unknown) {
     prisma.invoice.count({ where }),
   ]);
   return { items, total, page: f.page, perPage: f.perPage };
+}
+
+/** Remises de chèques déjà utilisées par l'entreprise (les plus récentes d'abord), pour les proposer à la saisie. */
+export async function chequeBatches(companyId: string) {
+  const rows = await prisma.invoice.groupBy({
+    by: ["chequeBatch"], where: { companyId, chequeBatch: { not: "" } },
+    _max: { issueDate: true }, orderBy: { _max: { issueDate: "desc" } }, take: 50,
+  });
+  return rows.map((r) => r.chequeBatch);
 }
 
 export async function getInvoice(id: string) {
