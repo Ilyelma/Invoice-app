@@ -4,9 +4,9 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 
 // Ordre d'insertion (parents d'abord). Les sessions ne sont pas sauvegardées.
-const TABLES = ["appSettings", "user", "company", "numberSequence", "taxRate", "client", "category", "product", "invoice", "invoiceLine", "invoiceHistory", "reconciliation", "auditLog"] as const;
+const TABLES = ["appSettings", "user", "company", "numberSequence", "taxRate", "client", "category", "product", "invoice", "invoiceLine", "invoiceHistory", "reconciliation", "expense", "auditLog"] as const;
 type Table = (typeof TABLES)[number];
-const BIGINT: Partial<Record<Table, string[]>> = { invoice: ["totalHtCents", "totalVatCents", "totalTtcCents"], invoiceLine: ["totalHtCents"] };
+const BIGINT: Partial<Record<Table, string[]>> = { invoice: ["totalHtCents", "totalVatCents", "totalTtcCents"], invoiceLine: ["totalHtCents"], expense: ["amountCents"] };
 const BYTES: Partial<Record<Table, string[]>> = { company: ["logo"] };
 
 async function schemaVersion() {
@@ -40,7 +40,7 @@ export async function restoreBackup(text: string) {
     throw new AppError("La sauvegarde ne contient aucun administrateur actif : restauration refusée.");
 
   await prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(`TRUNCATE "AppSettings","AuditLog","Reconciliation","InvoiceHistory","InvoiceLine","Invoice","NumberSequence","Product","Category","Client","TaxRate","Company","Session","User" CASCADE`);
+    await tx.$executeRawUnsafe(`TRUNCATE "AppSettings","AuditLog","Expense","Reconciliation","InvoiceHistory","InvoiceLine","Invoice","NumberSequence","Product","Category","Client","TaxRate","Company","Session","User" CASCADE`);
     for (const t of TABLES) {
       const rows = (b.tables[t] ?? []).map((row) => {
         const r = { ...row };

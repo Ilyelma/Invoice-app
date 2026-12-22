@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
 import { createInvoice, deleteInvoice, getInvoice, isNumberTaken, numberingInfo, setInvoiceStatus, setSequenceStart, updateInvoice } from "@/server/invoices";
-import { getDeclaration, setReconciliation } from "@/server/declaration";
+import { createExpense, deleteExpense, getDeclaration, setReconciliation, updateExpense } from "@/server/declaration";
 import { actor, resetDb } from "./helpers";
 
 let ctx: Awaited<ReturnType<typeof resetDb>>;
@@ -212,5 +212,37 @@ describe("déclaration", () => {
     d = await getDeclaration({ companyId: ctx.company.id, from: "2026-03-01", to: "2026-03-31", filter: "non_pointees" });
     expect(d.rows.map((r) => r.id)).toEqual([b.id]);
     expect(d.modifiedAfterCheck).toBe(0);
+  });
+
+  it("remises de chèques : total cumulé, et la remise ne déclenche pas l'alerte de pointage", async () => {
+    const period = { companyId: ctx.company.id, from: "2026-03-01", to: "2026-03-31" };
+    const a = await createInvoice({ ...base(), paymentMethod: "Chèque", chequeBatch: "R1", lines: [grueLine(1000)] }, actor); // 1200 TTC
+    await createInvoice({ ...base(), paymentMethod: "Chèque", chequeBatch: "R1", lines: [grueLine(2000)] }, actor); // 2400 TTC
+    await createInvoice({ ...base(), lines: [grueLine(1000)] }, actor); // sans remise
+    await setReconciliation(a.id, { checked: true }, actor);
+    let d = await getDeclaration(period);
+    expect(d.chequeBatches).toEqual([{ chequeBatch: "R1", count: 2, checked: 1, ttcCents: 360_000n }]);
+
+    await updateInvoice(a.id, { ...base(), number: a.number, paymentMethod: "Chèque", chequeBatch: "R2", lines: [frozenGrue(1000)] }, actor);
+    d = await getDeclaration(period);
+    expect(d.rows.find((r) => r.id === a.id)).toMatchObject({ chequeBatch: "R2", modifiedAfterCheck: false });
+    expect((await getInvoice(a.id)).history[0].changes).toEqual([{ field: "Remise de chèques", before: "R1", after: "R2" }]);
+  });
+
+  it("dépenses saisies à la main : liste et total de la période", async () => {
+    const e = await createExpense({ companyId: ctx.company.id, date: "2026-03-05", label: "Loyer", amountCents: 500_000 });
+    await createExpense({ companyId: ctx.company.id, date: "2026-03-20", label: "Frais bancaires", amountCents: 1_550 });
+    await createExpense({ companyId: ctx.company.id, date: "2026-04-01", label: "Hors période", amountCents: 1 });
+    const period = { companyId: ctx.company.id, from: "2026-03-01", to: "2026-03-31" };
+    let d = await getDeclaration(period);
+    expect(d.expenses.map((x) => x.label)).toEqual(["Loyer", "Frais bancaires"]);
+    expect(d.expensesTotalCents).toBe(501_550n);
+
+    await updateExpense(e.id, { date: "2026-03-05", label: "Loyer mars", amountCents: 450_000 });
+    await expect(createExpense({ companyId: ctx.company.id, date: "2026-03-05", label: " ", amountCents: 1 })).rejects.toThrow();
+    d = await getDeclaration(period);
+    expect(d.expensesTotalCents).toBe(451_550n);
+    await deleteExpense(e.id);
+    expect((await getDeclaration(period)).expenses).toHaveLength(1);
   });
 });

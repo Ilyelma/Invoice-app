@@ -36,6 +36,8 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
   const [numberTouched, setNumberTouched] = useState(editing);
   const [status, setStatus] = useState<Status>(invoice?.status ?? "PAYEE");
   const [paymentMethod, setPaymentMethod] = useState(invoice?.paymentMethod ?? "Virement");
+  const [chequeBatch, setChequeBatch] = useState(invoice?.chequeBatch ?? "");
+  const [batches, setBatches] = useState<string[]>([]);
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [lines, setLines] = useState<LineDraft[]>(() => (invoice?.lines ?? []).map((l) => ({
     key: ++keySeq, productId: l.productId, reference: l.reference, designation: l.designation, unit: l.unit,
@@ -51,6 +53,8 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
 
   // Listes clients / produits chargées dès l'ouverture (puis rafraîchies en fond)
   useEffect(() => { refreshList("/clients").catch(() => {}); refreshList("/products").catch(() => {}); }, []);
+
+  useEffect(() => { api<string[]>(`/companies/${company.id}/cheque-batches`).then(setBatches).catch(() => {}); }, [company.id]);
 
   // Numéros libres et suggestion pour l'année de la facture
   useEffect(() => {
@@ -100,7 +104,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
   const save = () => act.run(async () => {
     if (problems.length) throw new Error(problems[0]);
     const body = {
-      companyId: company.id, clientId, issueDate, number: number.trim(), status, paymentMethod, notes,
+      companyId: company.id, clientId, issueDate, number: number.trim(), status, paymentMethod, chequeBatch, notes,
       lines: valid.map((l) => ({ productId: l.productId, reference: l.reference, designation: l.designation, unit: l.unit,
         quantityMilli: l.quantityMilli, unitPriceTtcCents: l.unitPriceTtcCents, vatRateBp: l.vatRateBp })),
     };
@@ -163,6 +167,12 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
             <input list="payment-methods" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} />
             <datalist id="payment-methods">{PAYMENT_METHODS.map((m) => <option key={m} value={m} />)}</datalist>
           </label>
+          {(/ch[eè]que/i.test(paymentMethod) || chequeBatch) && (
+            <label title="Même nom pour tous les chèques déposés ensemble : la déclaration affiche leur total, comme le relevé">Remise de chèques
+              <input list="cheque-batches" value={chequeBatch} onChange={(e) => setChequeBatch(e.target.value)} placeholder="ex. R1, Remise 12/12" />
+              <datalist id="cheque-batches">{batches.map((b) => <option key={b} value={b} />)}</datalist>
+            </label>
+          )}
           <label>Statut
             <select value={status} onChange={(e) => setStatus(e.target.value as Status)}>
               {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

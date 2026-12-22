@@ -50,7 +50,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
         <div><div className="small muted">Émise par</div><strong>{inv.companySnapshot.legalName}</strong><div className="small">{inv.companySnapshot.address} {inv.companySnapshot.city}</div></div>
         <div><div className="small muted">Client</div><strong>{cs.name}</strong><div className="small">{cs.code} · {cs.taxIds.map((t) => `${t.label} ${t.value}`).join(" · ")}</div><div className="small">{[cs.address, cs.city].filter(Boolean).join(", ")}</div></div>
         <div><div className="small muted">Date</div>{frDate(inv.issueDate)}</div>
-        <div><div className="small muted">Paiement</div>{inv.paymentMethod || "—"}</div>
+        <div><div className="small muted">Paiement</div>{inv.paymentMethod || "—"}{inv.chequeBatch && <span className="muted"> · remise {inv.chequeBatch}</span>}</div>
       </div>
 
       <div className="table-wrap">
