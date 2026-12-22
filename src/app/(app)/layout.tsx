@@ -79,6 +79,7 @@ function Shell({ children }: { children: ReactNode }) {
           <button className="btn-ghost" onClick={toggleTheme} aria-label={dark ? "Passer en mode clair" : "Passer en mode sombre"} title={dark ? "Mode clair" : "Mode sombre"}>
             {dark ? <Sun size={16} strokeWidth={1.75} aria-hidden /> : <Moon size={16} strokeWidth={1.75} aria-hidden />}
           </button>
+          <button className="btn-ghost mobile-only" onClick={logout} aria-label="Se déconnecter" title="Se déconnecter"><LogOut size={16} strokeWidth={1.75} aria-hidden /></button>
         </header>
         <main className="content">{children}</main>
       </div>

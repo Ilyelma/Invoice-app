@@ -211,18 +211,18 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
             <tbody>
               {parsed.map((l, i) => (
                 <tr key={l.key}>
-                  <td><input value={l.reference} onChange={(e) => setLine(l.key, { reference: e.target.value })} aria-label="Référence" /></td>
-                  <td><input className="designation" value={l.designation} onChange={(e) => setLine(l.key, { designation: e.target.value })} aria-label="Désignation" aria-invalid={!l.designation.trim()} /></td>
-                  <td><input inputMode="decimal" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} aria-label="Quantité" aria-invalid={!l.quantityMilli} /></td>
-                  <td><input inputMode="decimal" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} aria-label="Prix unitaire TTC" aria-invalid={l.unitPriceTtcCents === null} /></td>
-                  <td>
+                  <td data-label="Réf."><input value={l.reference} onChange={(e) => setLine(l.key, { reference: e.target.value })} aria-label="Référence" /></td>
+                  <td data-label="Désignation" className="cell-designation"><input className="designation" value={l.designation} onChange={(e) => setLine(l.key, { designation: e.target.value })} aria-label="Désignation" aria-invalid={!l.designation.trim()} /></td>
+                  <td data-label="Qté"><input inputMode="decimal" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} aria-label="Quantité" aria-invalid={!l.quantityMilli} /></td>
+                  <td data-label="PU TTC"><input inputMode="decimal" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} aria-label="Prix unitaire TTC" aria-invalid={l.unitPriceTtcCents === null} /></td>
+                  <td data-label="TVA">
                     <select value={l.vatRateBp} onChange={(e) => setLine(l.key, { vatRateBp: +e.target.value })} aria-label="TVA">
                       {activeRates.map((t) => <option key={t.id} value={t.rateBp}>{formatRate(t.rateBp)}</option>)}
                     </select>
                   </td>
-                  <td className="right muted">{l.unitPriceTtcCents !== null ? <Money cents={Number(htFromTtc(l.unitPriceTtcCents, l.vatRateBp))} /> : "—"}</td>
-                  <td className="right"><strong>{l.quantityMilli && l.unitPriceTtcCents !== null ? <Money cents={Number(lineTtcCents(l.quantityMilli, l.unitPriceTtcCents))} /> : "—"}</strong></td>
-                  <td className="right" style={{ whiteSpace: "nowrap" }}>
+                  <td data-label="PU HT" className="right muted">{l.unitPriceTtcCents !== null ? <Money cents={Number(htFromTtc(l.unitPriceTtcCents, l.vatRateBp))} /> : "—"}</td>
+                  <td data-label="Total TTC" className="right"><strong>{l.quantityMilli && l.unitPriceTtcCents !== null ? <Money cents={Number(lineTtcCents(l.quantityMilli, l.unitPriceTtcCents))} /> : "—"}</strong></td>
+                  <td className="right cell-actions" style={{ whiteSpace: "nowrap" }}>
                     <button type="button" className="btn-ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Monter"><ArrowUp size={16} strokeWidth={1.5} aria-hidden /></button>
                     <button type="button" className="btn-ghost" disabled={i === lines.length - 1} onClick={() => move(i, 1)} aria-label="Descendre"><ArrowDown size={16} strokeWidth={1.5} aria-hidden /></button>
                     <button type="button" className="btn-ghost" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label="Supprimer la ligne"><X size={16} strokeWidth={1.5} aria-hidden /></button>
@@ -247,10 +247,10 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
       </div>
 
       <ErrorBox error={act.error} />
-      <div className="row">
+      <div className="row form-actions">
         <button className="btn" disabled={act.busy || problems.length > 0} title={problems[0]}>{editing ? "Enregistrer les modifications" : "Enregistrer la facture"}</button>
         <button type="button" className="btn-secondary" onClick={() => router.back()}>Annuler</button>
-        <span className="small muted"><kbd>Ctrl</kbd>+<kbd>Entrée</kbd> enregistrer · <kbd>Ctrl</kbd>+<kbd>K</kbd> produit · <kbd>Alt</kbd>+<kbd>N</kbd> ligne libre</span>
+        <span className="small muted kbd-hint"><kbd>Ctrl</kbd>+<kbd>Entrée</kbd> enregistrer · <kbd>Ctrl</kbd>+<kbd>K</kbd> produit · <kbd>Alt</kbd>+<kbd>N</kbd> ligne libre</span>
         {problems.length > 0 && <span className="small field-msg bad">{problems[0]}</span>}
       </div>
 
