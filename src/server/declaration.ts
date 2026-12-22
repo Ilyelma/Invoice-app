@@ -85,7 +85,7 @@ export async function setReconciliation(invoiceId: string, raw: unknown, actor: 
 
 export const expenseSchema = z.object({
   date: isoDate,
-  label: required("Le libellé", 200),
+  label: required("Le nom du fournisseur", 200),
   amountCents: cents,
   note: text(500).default(""),
 });
