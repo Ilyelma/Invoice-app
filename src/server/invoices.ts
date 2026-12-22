@@ -320,7 +320,7 @@ export const invoiceFilterSchema = z.object({
   status: z.enum(["NON_PAYEE", "PAYEE"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   perPage: z.coerce.number().int().min(1).max(500).default(50),
-  sort: z.enum(["number", "issueDate", "clientName", "totalHtCents", "totalVatCents", "totalTtcCents", "status", "paymentMethod"]).default("issueDate"),
+  sort: z.enum(["number", "issueDate", "clientName", "totalHtCents", "totalVatCents", "totalTtcCents", "status", "paymentMethod", "createdAt"]).default("issueDate"),
   dir: z.enum(["asc", "desc"]).default("desc"),
 });
 

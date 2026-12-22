@@ -34,7 +34,7 @@ describe("exports", () => {
     const csv = await invoicesCsv({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31" });
     const lines = csv.replace(/^\uFEFF/, "").split("\r\n");
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toBe("2026_00001;2026-05-02;Client Un;C1;999;1500,00;20 %;300,00;1800,00;DH;Payée;");
+    expect(lines[1]).toMatch(/^2026_00001;2026-05-02;Client Un;C1;999;1500,00;20 %;300,00;1800,00;DH;Payée;;\d\d\/\d\d\/\d{4} \d\d:\d\d$/);
   });
 
   it("ZIP des PDF de la période", async () => {

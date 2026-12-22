@@ -30,11 +30,12 @@ export async function invoicesCsv(raw: unknown) {
   const esc = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const num = (c: bigint) => formatCents(c).replace(/\u202f/g, "");
   const lines = [
-    ["Numéro", "Date", "Client", "Code client", "ICE client", "Total HT", "Taux TVA", "TVA", "Total TTC", "Devise", "Statut", "Mode de paiement"],
+    ["Numéro", "Date", "Client", "Code client", "ICE client", "Total HT", "Taux TVA", "TVA", "Total TTC", "Devise", "Statut", "Mode de paiement", "Créée le"],
     ...rows.map((i) => {
       const c = i.clientSnapshot as { code: string; taxIds: { label: string; value: string }[] };
       return [i.number, fromDate(i.issueDate), i.clientName, c.code, c.taxIds.find((t) => t.label.toUpperCase() === "ICE")?.value ?? "",
-        num(i.totalHtCents), formatRate(i.vatRateBp), num(i.totalVatCents), num(i.totalTtcCents), i.currencyLabel, STATUS[i.status], i.paymentMethod];
+        num(i.totalHtCents), formatRate(i.vatRateBp), num(i.totalVatCents), num(i.totalTtcCents), i.currencyLabel, STATUS[i.status], i.paymentMethod,
+        i.createdAt.toLocaleString("fr-FR", { timeZone: "Africa/Casablanca", dateStyle: "short", timeStyle: "short" })];
     }),
   ];
   return "\uFEFF" + lines.map((l) => l.map(esc).join(";")).join("\r\n");
