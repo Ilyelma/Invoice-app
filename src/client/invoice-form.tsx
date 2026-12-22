@@ -164,8 +164,10 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
               : number && <span className="field-msg good">Numéro disponible</span>}
           </div>
           <label>Mode de paiement
-            <input list="payment-methods" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} />
-            <datalist id="payment-methods">{PAYMENT_METHODS.map((m) => <option key={m} value={m} />)}</datalist>
+            <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+              {/* Une ancienne facture garde son mode d'origine s'il n'est plus proposé */}
+              {[...PAYMENT_METHODS, ...(PAYMENT_METHODS.includes(paymentMethod) ? [] : [paymentMethod])].map((m) => <option key={m} value={m}>{m || "—"}</option>)}
+            </select>
           </label>
           {(/ch[eè]que/i.test(paymentMethod) || chequeBatch) && (
             <label title="Même nom pour tous les chèques déposés ensemble : la déclaration affiche leur total, comme le relevé">Remise de chèques

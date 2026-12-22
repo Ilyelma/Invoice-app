@@ -27,4 +27,4 @@ export type Invoice = {
 
 export const STATUS_LABEL: Record<Status, string> = { NON_PAYEE: "Non payée", PAYEE: "Payée" };
 export const ROLE_LABEL: Record<Role, string> = { ADMIN: "Administrateur", EDITOR: "Écriture & lecture", READER: "Lecture seule" };
-export const PAYMENT_METHODS = ["Virement", "Chèque", "Espèces", "Effet", "Carte bancaire"];
+export const PAYMENT_METHODS = ["Chèque", "Virement"];
