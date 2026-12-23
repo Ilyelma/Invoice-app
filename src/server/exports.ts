@@ -27,7 +27,11 @@ function archiveQuery(raw: unknown) {
 /** CSV (séparateur « ; », décimales à virgule, BOM UTF-8 : s'ouvre directement dans Excel). */
 export async function invoicesCsv(raw: unknown) {
   const rows = await archiveQuery(raw);
-  const esc = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  // Un texte commençant par = + - @ serait lu comme une formule par Excel : préfixé d'une apostrophe.
+  const esc = (raw: string) => {
+    const v = /^[=+\-@\t\r]/.test(raw) && !/^-[\d\s.,]+$/.test(raw) ? "'" + raw : raw; // montants négatifs laissés tels quels
+    return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  };
   const num = (c: bigint) => formatCents(c).replace(/\u202f/g, "");
   const lines = [
     ["Numéro", "Date", "Client", "Code client", "ICE client", "Total HT", "Taux TVA", "TVA", "Total TTC", "Devise", "Statut", "Mode de paiement", "Créée le"],

@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { prisma } from "./db";
 import { AppError } from "./errors";
-import { checkPasswordRules, forgetSessions, hashPassword } from "./auth";
+import { checkPasswordRules, forgetSessions, hashPassword, hashToken } from "./auth";
 import { required, text } from "./validation";
 
 const publicUser = { id: true, login: true, name: true, role: true, active: true, createdAt: true } as const;
@@ -45,11 +45,15 @@ export async function deleteUser(id: string, currentUserId: string) {
   forgetSessions();
 }
 
-/** Changement de son propre mot de passe. */
-export async function changeOwnPassword(userId: string, current: string, next: string) {
+/** Changement de son propre mot de passe : les autres appareils sont déconnectés, la session en cours reste ouverte. */
+export async function changeOwnPassword(userId: string, current: string, next: string, keepToken?: string) {
   const bcrypt = (await import("bcryptjs")).default;
   const u = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   if (!(await bcrypt.compare(current, u.passwordHash))) throw new AppError("Mot de passe actuel incorrect.");
   checkPasswordRules(next);
-  await prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } });
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } }),
+    prisma.session.deleteMany({ where: { userId, ...(keepToken ? { NOT: { id: hashToken(keepToken) } } : {}) } }),
+  ]);
+  forgetSessions();
 }
