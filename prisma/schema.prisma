@@ -35,6 +35,9 @@ model User {
   passwordHash String
   role         Role      @default(READER)
   active       Boolean   @default(true)
+  // Verrouillage après trop d'essais de mot de passe (voir login dans src/server/auth.ts)
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   sessions     Session[]
