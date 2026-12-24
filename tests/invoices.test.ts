@@ -245,4 +245,20 @@ describe("déclaration", () => {
     await deleteExpense(e.id);
     expect((await getDeclaration(period)).expenses).toHaveLength(1);
   });
+
+  it("session de pointage : seulement les factures pointées depuis son début", async () => {
+    const period = { companyId: ctx.company.id, from: "2026-03-01", to: "2026-03-31" };
+    const a = await createInvoice({ ...base(), lines: [grueLine(1000)] }, actor);
+    const b = await createInvoice({ ...base(), lines: [grueLine(2000)] }, actor);
+    await createInvoice({ ...base(), lines: [grueLine(3000)] }, actor);
+    await setReconciliation(a.id, { checked: true }, actor); // avant la session
+    const since = new Date(Date.now() + 5).toISOString();
+    await new Promise((r) => setTimeout(r, 10));
+    await setReconciliation(b.id, { checked: true }, actor);
+    const d = await getDeclaration({ ...period, since });
+    expect(d.rows.map((r) => r.id)).toEqual([b.id]);
+    expect(d.shownTotals).toMatchObject({ count: 1, ttcCents: 240_000n });
+    expect(d.totals.count).toBe(3);
+    await expect(getDeclaration({ ...period, since: "hier" })).rejects.toThrow();
+  });
 });

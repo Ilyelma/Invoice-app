@@ -67,6 +67,7 @@ export async function declarationXlsx(raw: unknown, withCheck: boolean) {
   const ws = wb.addWorksheet("Déclaration");
   const n = (c: bigint) => Number(c) / 100; // valeurs numériques (pas de texte) pour les calculs du comptable
   ws.addRow([`Déclaration ${company.name} — du ${decl.from} au ${decl.to}`]).font = { bold: true, size: 13 };
+  if (decl.since) ws.addRow([`Factures pointées depuis le ${new Date(decl.since).toLocaleString("fr-FR", { timeZone: "Africa/Casablanca" })}`]);
   ws.addRow([]);
   const head = ["Numéro", "Date", "Client", `Total HT (${company.currencyLabel})`, ...rates.map((r) => `TVA ${formatRate(r)}`), "Total TTC", "Statut",
     ...(withCheck ? ["Pointé", "Date de pointage", "Note", "Modifiée après pointage"] : [])];
@@ -74,6 +75,11 @@ export async function declarationXlsx(raw: unknown, withCheck: boolean) {
   for (const r of decl.rows) {
     ws.addRow([r.number, r.issueDate, r.clientName, n(r.htCents), ...rates.map((x) => (x === r.vatRateBp ? n(r.vatCents) : null)), n(r.ttcCents), STATUS[r.status],
       ...(withCheck ? [r.checked ? "Oui" : "Non", r.checkedAt, r.note, r.modifiedAfterCheck ? "Oui" : ""] : [])]);
+  }
+  // Export filtré (ou session de pointage) : total des seules factures exportées, sous les colonnes de TVA de la période
+  if (decl.rows.length !== decl.totals.count) {
+    const t = decl.shownTotals, vat = (x: number) => t.byRate.find((r) => r.vatRateBp === x)?.vatCents ?? 0n;
+    ws.addRow([decl.since ? "Total session" : "Total exporté", null, `${t.count} factures`, n(t.htCents), ...rates.map((x) => n(vat(x))), n(t.ttcCents)]).font = { bold: true };
   }
   ws.addRow(["Total période", null, `${decl.totals.count} factures`, n(decl.totals.htCents), ...decl.totals.byRate.map((r) => n(r.vatCents)), n(decl.totals.ttcCents)]).font = { bold: true };
   ws.addRow([]);

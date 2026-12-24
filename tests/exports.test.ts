@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { unzipSync } from "fflate";
 import { prisma } from "@/server/db";
 import { createInvoice } from "@/server/invoices";
+import { setReconciliation } from "@/server/declaration";
 import { declarationXlsx, invoicePdf, invoicesCsv, invoicesZip } from "@/server/exports";
 import { exportBackup, restoreBackup } from "@/server/backup";
 import { actor, resetDb } from "./helpers";
@@ -56,6 +57,22 @@ describe("exports", () => {
     expect(total.getCell(5).value).toBe(600); // TVA 20 %
     expect(total.getCell(6).value).toBe(3600); // TTC
     expect(ws.getRow(3).values).toContain("Pointé");
+  });
+
+  it("Excel d'une session de pointage : seulement les factures pointées depuis, avec leur total", async () => {
+    await make("2026-05-02", 1000);
+    const b = await make("2026-05-03", 2000);
+    const since = new Date(Date.now() - 1000).toISOString();
+    await setReconciliation(b.id, { checked: true }, actor);
+    const { data } = await declarationXlsx({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31", since }, true);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(new Uint8Array(data).buffer);
+    const rows = wb.getWorksheet("Déclaration")!.getRows(1, 50)!.map((r) => r.getCell(1).value);
+    expect(rows).toContain(b.number);
+    expect(rows.filter((v) => typeof v === "string" && /^2026_/.test(v))).toHaveLength(1);
+    const ws = wb.getWorksheet("Déclaration")!;
+    const total = ws.getRows(1, ws.rowCount)!.find((r) => r.getCell(1).value === "Total session")!;
+    expect(total.getCell(6).value).toBe(2400);
   });
 });
 
