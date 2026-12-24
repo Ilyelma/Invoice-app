@@ -38,6 +38,13 @@ export async function renderDeclarationPdf(decl: Decl, companyName: string, curr
               ...(withCheck ? [r.checked ? "Oui" + (r.modifiedAfterCheck ? " (modifiée)" : "") : "Non", r.note] : [])].map((v, i) => cell(i, v))}
           </View>
         ))}
+        {decl.rows.length !== decl.totals.count && (
+          <View style={[s.row, { borderTop: "1 solid #000" }]} wrap={false}>
+            {[decl.since ? "Total session" : "Total exporté", "", `${decl.shownTotals.count} fact.`, money(decl.shownTotals.htCents),
+              ...rates.map((x) => money(decl.shownTotals.byRate.find((r) => r.vatRateBp === x)?.vatCents ?? 0n)), money(decl.shownTotals.ttcCents),
+              ...(withCheck ? ["", ""] : [])].map((v, i) => cell(i, v, true))}
+          </View>
+        )}
         <View style={[s.row, { borderTop: "1 solid #000" }]} wrap={false}>
           {["Total période", "", "", money(decl.totals.htCents), ...decl.totals.byRate.map((r) => money(r.vatCents)), money(decl.totals.ttcCents),
             ...(withCheck ? [`Reste : ${decl.remainingToCheck}`, ""] : [])].map((v, i) => cell(i, v, true))}

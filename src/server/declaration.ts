@@ -10,6 +10,7 @@ export const declarationSchema = z.object({
   from: isoDate,
   to: isoDate,
   filter: z.enum(["toutes", "pointees", "non_pointees"]).default("toutes"),
+  since: z.iso.datetime({ error: "Début de session invalide" }).optional(), // session de pointage : seulement les factures pointées depuis
 });
 
 export async function getDeclaration(raw: unknown) {
@@ -34,14 +35,10 @@ export async function getDeclaration(raw: unknown) {
   });
 
   // Les totaux portent sur toute la période, quel que soit le filtre d'affichage.
-  const byRate = new Map<number, { vatRateBp: number; htCents: bigint; vatCents: bigint; ttcCents: bigint; count: number }>();
-  for (const r of rows) {
-    const t = byRate.get(r.vatRateBp) ?? { vatRateBp: r.vatRateBp, htCents: 0n, vatCents: 0n, ttcCents: 0n, count: 0 };
-    t.htCents += r.htCents; t.vatCents += r.vatCents; t.ttcCents += r.ttcCents; t.count++;
-    byRate.set(r.vatRateBp, t);
-  }
-  const rates = [...byRate.values()].sort((a, b) => b.vatRateBp - a.vatRateBp);
-  const sum = (k: "htCents" | "vatCents" | "ttcCents") => rates.reduce((s, r) => s + r[k], 0n);
+  const totals = totalsOf(rows);
+  const since = f.since ? new Date(f.since) : null;
+  const shownRows = rows.filter((r) => (f.filter === "toutes" || (f.filter === "pointees") === r.checked) &&
+    (!since || (r.checked && !!r.checkedAt && r.checkedAt >= since)));
 
   // Remises de chèques : total cumulé à retrouver tel quel sur le relevé.
   const byBatch = new Map<string, { chequeBatch: string; count: number; checked: number; ttcCents: bigint }>();
@@ -54,14 +51,27 @@ export async function getDeclaration(raw: unknown) {
 
   return {
     ...f,
-    rows: rows.filter((r) => f.filter === "toutes" || (f.filter === "pointees") === r.checked),
-    totals: { htCents: sum("htCents"), vatCents: sum("vatCents"), ttcCents: sum("ttcCents"), count: rows.length, byRate: rates },
+    rows: shownRows,
+    totals,
+    shownTotals: totalsOf(shownRows), // totaux des seules factures retenues (filtre ou session)
     remainingToCheck: rows.filter((r) => !r.checked).length,
     modifiedAfterCheck: rows.filter((r) => r.modifiedAfterCheck).length,
     chequeBatches: [...byBatch.values()],
     expenses,
     expensesTotalCents: expenses.reduce((s, e) => s + e.amountCents, 0n),
   };
+}
+
+function totalsOf(rows: { vatRateBp: number; htCents: bigint; vatCents: bigint; ttcCents: bigint }[]) {
+  const byRate = new Map<number, { vatRateBp: number; htCents: bigint; vatCents: bigint; ttcCents: bigint; count: number }>();
+  for (const r of rows) {
+    const t = byRate.get(r.vatRateBp) ?? { vatRateBp: r.vatRateBp, htCents: 0n, vatCents: 0n, ttcCents: 0n, count: 0 };
+    t.htCents += r.htCents; t.vatCents += r.vatCents; t.ttcCents += r.ttcCents; t.count++;
+    byRate.set(r.vatRateBp, t);
+  }
+  const rates = [...byRate.values()].sort((a, b) => b.vatRateBp - a.vatRateBp);
+  const sum = (k: "htCents" | "vatCents" | "ttcCents") => rates.reduce((s, r) => s + r[k], 0n);
+  return { htCents: sum("htCents"), vatCents: sum("vatCents"), ttcCents: sum("ttcCents"), count: rows.length, byRate: rates };
 }
 
 export const reconciliationSchema = z.object({

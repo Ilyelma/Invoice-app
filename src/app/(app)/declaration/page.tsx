@@ -43,7 +43,19 @@ export default function DeclarationPage() {
   const [cols, setCols] = useState<ColPrefs>(DEFAULT_COLS);
   const [showCols, setShowCols] = useState(false);
   const { from, to } = periodRange(period.kind, period.year, period.index, period.from, period.to);
-  const params = { companyId: company.id, from, to, filter };
+  // Session de pointage : son début est gardé dans ce navigateur, l'export ne reprend alors que les factures pointées depuis.
+  const sessionKey = `session-pointage-${company.id}`;
+  const [since, setSince] = useState("");
+  useEffect(() => { setSince(localStorage.getItem(sessionKey) ?? ""); }, [sessionKey]);
+  const startSession = async () => {
+    // Heure du serveur (qui date le pointage) plutôt que celle de l'appareil
+    const server = await fetch("/api/auth/me", { method: "HEAD" }).then((r) => r.headers.get("date")).catch(() => null);
+    const t = new Date(server ? Date.parse(server) - 1000 : Date.now()).toISOString();
+    localStorage.setItem(sessionKey, t); setSince(t); setFilter("session");
+  };
+  const endSession = () => { localStorage.removeItem(sessionKey); setSince(""); if (filter === "session") setFilter("toutes"); };
+  const inSession = (r: Row) => !!since && r.checked && !!r.checkedAt && r.checkedAt >= since;
+  const params = { companyId: company.id, from, to, filter: filter === "session" ? "toutes" : filter, since: since || undefined };
   // Toute la période est chargée une fois : filtres et pointage se font ensuite sans attendre le serveur.
   const { data, error, reload, setData } = useLoad(() => (from && to ? api<Declaration>("/declaration" + qs({ companyId: company.id, from, to })) : Promise.resolve(null)), [company.id, from, to]);
   const act = useAction();
@@ -95,7 +107,7 @@ export default function DeclarationPage() {
   // Filtres d'affichage, tous dans le navigateur
   const needle = q.trim().toLowerCase();
   const rows = all.filter((r) =>
-    (filter === "toutes" || (filter === "pointees") === r.checked) &&
+    (filter === "toutes" || (filter === "session" ? inSession(r) : (filter === "pointees") === r.checked)) &&
     (!needle || r.number.toLowerCase().includes(needle) || r.clientName.toLowerCase().includes(needle)) &&
     (!status || r.status === status) &&
     (!batch || (batch === "-" ? !r.chequeBatch : r.chequeBatch === batch)));
@@ -171,6 +183,7 @@ export default function DeclarationPage() {
         <PeriodPicker value={period} onChange={setPeriod} />
         <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Pointage">
           <option value="toutes">Pointées et non pointées</option><option value="pointees">Pointées</option><option value="non_pointees">Non pointées</option>
+          {since && <option value="session">Pointées pendant la session</option>}
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Statut">
           <option value="">Tous statuts</option>
@@ -210,6 +223,16 @@ export default function DeclarationPage() {
         <>
           <div className="row" style={{ marginBottom: 12 }}>
             <span className={"badge " + (remainingToCheck ? "no" : "ok")}>Reste à pointer : {remainingToCheck} / {data.totals.count}</span>
+            {canWrite && (since ? (
+              <>
+                <span className="badge ok" title="L'export Excel ou PDF ne reprend que les factures pointées pendant la session">
+                  Session de pointage depuis {frDateTime(since)} : {all.filter(inSession).length} pointée(s), seules exportées
+                </span>
+                <button className="btn-ghost small" onClick={endSession}>Terminer la session</button>
+              </>
+            ) : (
+              <button className="btn-ghost small" onClick={startSession} title="Pour exporter ensuite seulement les factures que vous allez pointer">Démarrer une session de pointage</button>
+            ))}
             {modifiedAfterCheck > 0 && <span className="badge alert">{modifiedAfterCheck} facture(s) modifiée(s) après pointage : à revérifier</span>}
           </div>
           <div className="table-wrap">
