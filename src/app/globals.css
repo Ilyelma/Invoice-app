@@ -338,3 +338,6 @@ kbd {
 @media (max-width: 600px) {
   .tiles { grid-template-columns: 1fr; }
 }
+
+/* Onglets de la déclaration (À pointer / Pointées / Toutes) */
+.chip.tab { font-family: inherit; font-size: 14px; font-weight: 500; height: 36px; padding: 0 16px; border-radius: 999px; gap: 8px; }
