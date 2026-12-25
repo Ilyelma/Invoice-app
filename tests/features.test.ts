@@ -143,3 +143,19 @@ describe("préfixes des codes", () => {
     await expect(saveSettings({ clientPrefix: "C L", clientDigits: 3, productPrefix: "P", productDigits: 0 })).rejects.toThrow();
   });
 });
+
+describe("suppression d'une entreprise", () => {
+  it("supprime ses factures et dépenses, garde les autres entreprises, refuse la dernière", async () => {
+    const { deleteCompany } = await import("@/server/companies");
+    await createInvoice({ ...base(), lines: [{ productId: ctx.grue.id, quantityMilli: 1000 }] }, actor);
+    await prisma.expense.create({ data: { companyId: ctx.company.id, date: new Date("2026-12-01"), label: "x", amountCents: 100 } });
+    await expect(deleteCompany(ctx.company.id, actor)).rejects.toThrow("dernière");
+    const other = await prisma.company.create({ data: { name: "Autre", legalName: "Autre" } });
+    await deleteCompany(ctx.company.id, actor);
+    expect(await prisma.invoice.count()).toBe(0);
+    expect(await prisma.invoiceLine.count()).toBe(0);
+    expect(await prisma.expense.count()).toBe(0);
+    expect((await prisma.company.findMany()).map((c) => c.id)).toEqual([other.id]);
+    expect(await prisma.auditLog.count({ where: { action: "ENTREPRISE_SUPPRIMEE" } })).toBe(1);
+  });
+});

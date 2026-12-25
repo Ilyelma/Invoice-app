@@ -56,3 +56,19 @@ export async function setCompanyLogo(id: string, file: File | null) {
     data: file ? { logo: Buffer.from(await file.arrayBuffer()), logoMime: file.type } : { logo: null, logoMime: null },
   });
 }
+
+/** Supprime une entreprise avec ses factures (lignes, historique, pointage), ses dépenses et ses compteurs. Définitif. */
+export async function deleteCompany(id: string, actor: { id: string | null; name: string }) {
+  await prisma.$transaction(async (tx) => {
+    const c = await tx.company.findUnique({ where: { id }, select: { name: true } });
+    if (!c) throw new AppError("Entreprise introuvable.", 404);
+    if ((await tx.company.count()) <= 1) throw new AppError("Impossible de supprimer la dernière entreprise.");
+    const invoices = await tx.invoice.deleteMany({ where: { companyId: id } });
+    const expenses = await tx.expense.deleteMany({ where: { companyId: id } });
+    await tx.company.delete({ where: { id } });
+    await tx.auditLog.create({
+      data: { action: "ENTREPRISE_SUPPRIMEE", companyId: id, entity: "Company", entityId: id, userId: actor.id, userName: actor.name,
+        data: { name: c.name, invoices: invoices.count, expenses: expenses.count } },
+    });
+  }, { timeout: 30_000 });
+}
