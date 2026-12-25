@@ -299,8 +299,6 @@ function BoxtardV1({ inv }: { inv: PdfInvoice }) {
           <View wrap={false} style={{ marginTop: 8 }}>
             <View style={[bx.row, { justifyContent: "space-between" }]}>
               <View style={{ fontSize: 7.5 }}>
-                {/* shortcut: l'application n'a pas de date d'échéance, ligne laissée vide ; ajouter un champ si besoin */}
-                <Text style={[bx.b, { marginBottom: 4 }]}>Echéance :</Text>
                 <Text><Text style={bx.b}>Règlement : </Text>{inv.paymentMethod}</Text>
               </View>
               <View style={{ width: 150 }}>
