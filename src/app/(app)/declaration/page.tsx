@@ -193,11 +193,11 @@ export default function DeclarationPage() {
         <h1>Déclaration</h1>
         <span className="muted small">{company.name}</span>
       </div>
-      <div className="chips" role="tablist" aria-label="Pointage" style={{ marginBottom: 12 }}>
+      <div className="page-tabs" role="tablist" aria-label="Pointage">
         {[["non_pointees", "À pointer", remainingToCheck], ["pointees", "Pointées", all.length - remainingToCheck], ["toutes", "Toutes", all.length],
           ...(since ? [["session", "Pointées pendant la session", all.filter(inSession).length]] : [])].map(([k, label, n]) => (
-          <button key={k} role="tab" className="chip tab" aria-selected={filter === k} aria-pressed={filter === k} onClick={() => setFilter(k as string)}>
-            {label} <span className="muted">{data ? n : ""}</span>
+          <button key={k} role="tab" className="page-tab" aria-selected={filter === k} onClick={() => setFilter(k as string)}>
+            {label}<span className="count">{data ? n : ""}</span>
           </button>
         ))}
       </div>
