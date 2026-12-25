@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/server/db";
 import { createInvoice, getInvoice, listInvoices, updateInvoice } from "@/server/invoices";
 import { deleteCategory, saveCategory, saveProduct } from "@/server/catalog";
-import { importProducts, mapHeader } from "@/server/import";
+import { importClients, importProducts, mapHeader, normalizeIce } from "@/server/import";
 import { getDashboard } from "@/server/dashboard";
 import { searchAll } from "@/server/search";
 import { nextClientCode, nextProductReference, saveSettings } from "@/server/settings";
@@ -157,5 +157,44 @@ describe("suppression d'une entreprise", () => {
     expect(await prisma.expense.count()).toBe(0);
     expect((await prisma.company.findMany()).map((c) => c.id)).toEqual([other.id]);
     expect(await prisma.auditLog.count({ where: { action: "ENTREPRISE_SUPPRIMEE" } })).toBe(1);
+  });
+});
+
+describe("import de clients", () => {
+  const head = ["Numéro client", "Nom prénom ou raison sociale", "ICE", "ADRESSE", "Ville", "Téléphone", "Portable", "Site internet", "E-mail"];
+
+  it("ICE : zéros de tête remis, notation scientifique refusée", () => {
+    expect(normalizeIce(1234567000089)).toBe("001234567000089");
+    expect(normalizeIce("001 234 567 000 089")).toBe("001234567000089");
+    expect(() => normalizeIce("1,23457E+14")).toThrow(/scientifique/);
+    expect(() => normalizeIce("1234567890123456")).toThrow(/15 chiffres/);
+    expect(() => normalizeIce(null)).toThrow(/manquant/);
+  });
+
+  it("crée, met à jour un numéro existant et rejette les lignes incomplètes", async () => {
+    const file = await xlsx([head,
+      ["C1", "Client Un SARL", 1234567000089, "", "Casablanca", "0522", "0661", "www.un.ma", ""],
+      ["C9", "Nouveau", "002345678000012", "1 rue X", "Fès", "", "", "", "contact@nouveau.ma"],
+      ["C10", "", "002345678000012", "", "", "", "", "", ""],
+      ["", "Sans numéro", "002345678000012", "", "", "", "", "", ""],
+      ["C11", "Sans ICE", "", "", "", "", "", "", ""],
+    ], "clients.xlsx");
+    const preview = await importClients(file, true);
+    expect(preview).toMatchObject({ created: 1, updated: 1 });
+    expect(preview.errors.map((e) => e.row)).toEqual([4, 5, 6]);
+    expect(await prisma.client.count()).toBe(2);
+
+    await importClients(file, false);
+    expect(await prisma.client.findUniqueOrThrow({ where: { code: "C1" } })).toMatchObject({
+      name: "Client Un SARL", city: "Casablanca", phone: "0522 / 0661", notes: "Site internet : www.un.ma",
+      taxIds: [{ label: "ICE", value: "001234567000089" }] });
+    expect(await prisma.client.findUniqueOrThrow({ where: { code: "C9" } })).toMatchObject({ kind: "Professionnel", email: "contact@nouveau.ma", address: "1 rue X" });
+  });
+
+  it("CSV : l'ICE garde ses zéros, colonne obligatoire manquante signalée", async () => {
+    const r = await importClients(new File(["Numéro client;Nom prénom ou raison sociale;ICE\nC5;Cinq;000123456000078\n"], "c.csv"), false);
+    expect(r).toMatchObject({ created: 1, errors: [] });
+    expect((await prisma.client.findUniqueOrThrow({ where: { code: "C5" } })).taxIds).toEqual([{ label: "ICE", value: "000123456000078" }]);
+    await expect(importClients(new File(["Code;Nom\nC6;Six\n"], "c.csv"), true)).rejects.toThrow(/ICE/);
   });
 });
