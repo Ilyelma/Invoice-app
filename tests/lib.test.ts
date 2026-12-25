@@ -97,3 +97,16 @@ describe("numérotation", () => {
     expect(freeSeqs(120, 122, [120, 122])).toEqual([121]); // rien avant le départ
   });
 });
+
+describe("quantités à 6 décimales", () => {
+  it("calcule avec 6 décimales et affiche 3 au plus", async () => {
+    const { parseQuantityMilli, formatQuantity, lineTtcCents } = await import("@/lib/money");
+    const q = parseQuantityMilli("2464,2045")!;
+    expect(q).toBe(2464204.5);
+    expect(lineTtcCents(q, 4400)).toBe(10842500n); // 108 425,00 comme dans Excel
+    expect(formatQuantity(q)).toBe("2464,205");
+    expect(formatQuantity(q, 6)).toBe("2464,2045");
+    expect(parseQuantityMilli("1,1234567")).toBeNull();
+    expect(lineTtcCents(3000, 100_000)).toBe(300_000n); // quantités entières inchangées
+  });
+});

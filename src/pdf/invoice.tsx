@@ -66,11 +66,13 @@ const ZK_COLS = [
   { h: "Quantité", w: "9%", a: "right" }, { h: "Montant HT", w: "14%", a: "right" }, { h: "Taux TVA", w: "14%", a: "right" },
 ] as const;
 
-function ZkMarocV1({ inv }: { inv: PdfInvoice }) {
+// Même mise en page pour YAGORED (yagored-v1) : seuls les logos et le pied de page sur deux lignes changent.
+function ZkMarocV1({ inv, dir = "zkmaroc-v1", ext = "jpg", twoLineFooter = false }: { inv: PdfInvoice; dir?: string; ext?: string; twoLineFooter?: boolean }) {
   const co = inv.companySnapshot as CompanySnap;
   const cl = inv.clientSnapshot as ClientSnap;
-  const img = (f: string) => readFileSync(path.join(DIR, "zkmaroc-v1", f));
-  const footer = [
+  const img = (f: string) => readFileSync(path.join(DIR, dir, `${f}.${ext}`));
+  const ids = co.taxIds.filter((t) => t.value).map((t) => `${t.label} : ${t.value}`);
+  const footer = twoLineFooter ? `Siège : ${[co.address, co.city].filter(Boolean).join(" ")}\n${ids.join(" – ")}` : [
     "Siege : " + [co.address, co.city].filter(Boolean).join(" "),
     ...co.taxIds.filter((t) => t.value).map((t) => `${t.label} : ${t.value}`),
     co.email,
@@ -80,7 +82,7 @@ function ZkMarocV1({ inv }: { inv: PdfInvoice }) {
   return (
     <Page size="A4" style={zk.page}>
       <View style={zk.header}>
-        <Image src={img("logo-entete.jpg")} style={{ height: 86, objectFit: "contain" }} />
+        <Image src={img("logo-entete")} style={{ height: 86, objectFit: "contain" }} />
         <View style={zk.date}><Text><Text style={{ fontWeight: "bold" }}>Date : </Text>{date(inv.issueDate)}</Text></View>
       </View>
       <View style={zk.sep} />
@@ -123,7 +125,7 @@ function ZkMarocV1({ inv }: { inv: PdfInvoice }) {
           <View style={zk.totalRow}><Text style={zk.totalLabel}>TOTAL HT {inv.currencyLabel}</Text><Text style={[zk.totalValue, { fontWeight: "bold" }]}>{money(inv.totalHtCents)}</Text></View>
           <View style={zk.totalRow}><Text style={zk.totalLabel}>TVA {inv.currencyLabel}</Text><Text style={zk.totalValue}>{money(inv.totalVatCents)}</Text></View>
           <View style={zk.totalRow}><Text style={[zk.totalLabel, { fontSize: 11 }]}>TOTAL TTC {inv.currencyLabel}</Text><Text style={[zk.totalValue, { fontSize: 11, fontWeight: "bold" }]}>{money(inv.totalTtcCents)}</Text></View>
-          <Image src={img("logo-pied.jpg")} style={{ height: 54, width: 54, objectFit: "contain", marginTop: 4 }} />
+          <Image src={img("logo-pied")} style={{ height: 54, width: 54, objectFit: "contain", marginTop: 4 }} />
         </View>
       </View>
       <Text style={zk.footer} fixed>{footer}</Text>
@@ -516,6 +518,7 @@ export async function renderInvoicePdf(inv: PdfInvoice, logo: Buffer | null = nu
     : template === "nextplus-v1" ? <NextplusV1 inv={inv} />
     : template === "boxtard-v1" ? <BoxtardV1 inv={inv} />
     : template === "thepieces-v1" ? <ThePiecesV1 inv={inv} />
+    : template === "yagored-v1" ? <ZkMarocV1 inv={inv} dir="yagored-v1" ext="png" twoLineFooter />
     : <ClassiqueV1 inv={inv} logo={logo} />;
   // Date de création fixée à la date de la facture : même facture → même fichier, octet pour octet.
   return renderToBuffer(<Document title={`Facture ${inv.number}`} author={(inv.companySnapshot as CompanySnap).legalName}

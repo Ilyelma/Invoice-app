@@ -11,9 +11,9 @@ export function roundDiv(n: bigint, d: bigint): bigint {
 
 /** Le prix de référence est le TTC (saisi et enregistré) ; le HT et la TVA s'en déduisent. */
 
-/** Total TTC d'une ligne = quantité × prix unitaire TTC, arrondi au centime. */
+/** Total TTC d'une ligne = quantité × prix unitaire TTC, arrondi au centime. La quantité en millièmes peut avoir 3 décimales (6 au total). */
 export function lineTtcCents(quantityMilli: number, unitPriceTtcCents: number): bigint {
-  return roundDiv(BigInt(quantityMilli) * BigInt(unitPriceTtcCents), 1000n);
+  return roundDiv(BigInt(Math.round(quantityMilli * 1000)) * BigInt(unitPriceTtcCents), 1_000_000n);
 }
 
 /** HT contenu dans un montant TTC, arrondi au centime. */
@@ -60,14 +60,18 @@ export function parseCents(input: string): number | null {
   return parseScaled(input, 2);
 }
 
-/** "1,5" → 1500 millièmes. */
+/** "1,5" → 1500 millièmes ; jusqu'à 6 décimales : "2464,2045" → 2464204.5. */
 export function parseQuantityMilli(input: string): number | null {
-  return parseScaled(input, 3);
+  const v = parseScaled(input, 6);
+  return v === null ? null : v / 1000;
 }
 
-export function formatQuantity(milli: number): string {
-  const int = Math.trunc(milli / 1000);
-  const frac = Math.abs(milli % 1000).toString().padStart(3, "0").replace(/0+$/, "");
+/** Quantité affichée : 3 décimales au plus (arrondi) ; `decimals = 6` pour la saisie, sans perte. */
+export function formatQuantity(milli: number, decimals: 3 | 6 = 3): string {
+  const d = 10 ** decimals;
+  const units = Math.round(milli * (d / 1000));
+  const int = Math.trunc(units / d);
+  const frac = Math.abs(units % d).toString().padStart(decimals, "0").replace(/0+$/, "");
   return int + (frac ? "," + frac : "");
 }
 
