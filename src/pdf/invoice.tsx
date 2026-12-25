@@ -347,6 +347,95 @@ function BoxtardV1({ inv }: { inv: PdfInvoice }) {
   );
 }
 
+// ── Modèle THE PIECES v1 (d'après le modèle Excel de l'entreprise) ────────
+
+const tp = StyleSheet.create({
+  page: { fontFamily: "Sans", fontSize: 8.5, padding: "20 26 16 26", color: "#000", flexDirection: "column" },
+  row: { flexDirection: "row" },
+  b: { fontWeight: "bold" },
+  table: { flexGrow: 1, border: "1.4 solid #000", marginTop: 12 },
+  th: { paddingVertical: 2.5, paddingHorizontal: 3, fontWeight: "bold", fontSize: 7.5, backgroundColor: "#bfbfbf", borderBottom: "1.4 solid #000" },
+  td: { paddingVertical: 3, paddingHorizontal: 3 },
+  tot: { flexDirection: "row", backgroundColor: "#bfbfbf", borderLeft: "1 solid #000", borderRight: "1 solid #000", borderBottom: "1 solid #000" },
+});
+const TP_COLS = [
+  { h: "Référence", w: "10%", a: "left" }, { h: "Description", w: "45%", a: "left" }, { h: "PU HT", w: "11%", a: "right" },
+  { h: "Quantité", w: "10%", a: "right" }, { h: "Montant HT", w: "12%", a: "right" }, { h: "Taux TVA", w: "12%", a: "center" },
+] as const;
+
+function ThePiecesV1({ inv }: { inv: PdfInvoice }) {
+  const co = inv.companySnapshot as CompanySnap;
+  const cl = inv.clientSnapshot as ClientSnap;
+  const logo = readFileSync(path.join(DIR, "thepieces-v1", "logo.png"));
+  const col = (i: number) => ({ width: TP_COLS[i].w, textAlign: TP_COLS[i].a, ...(i < TP_COLS.length - 1 ? { borderRight: "1 solid #000" } : {}) });
+  // « 2026_F00011 » s'affiche « FACTURE 2026 N° F00011 » ; un numéro libre reste entier.
+  const m = /^(\d{4})[_\-\s/]*(.+)$/.exec(inv.number);
+  const ids = co.taxIds.filter((t) => t.value);
+  const totals: [string, bigint][] = [[`TOTAL HT ${inv.currencyLabel}`, inv.totalHtCents], [`TVA ${inv.currencyLabel}`, inv.totalVatCents], [`TOTAL TTC ${inv.currencyLabel}`, inv.totalTtcCents]];
+  return (
+    <Page size="A4" style={tp.page}>
+      <View style={[tp.row, { justifyContent: "space-between", alignItems: "flex-start" }]}>
+        <Image src={logo} style={{ height: 105, objectFit: "contain", marginLeft: 12 }} />
+        <View style={{ width: 215, minHeight: 92, border: "1 solid #1f3864", borderRadius: 14, padding: "10 8", justifyContent: "center", alignItems: "center" }}>
+          <Text style={[tp.b, { textAlign: "center", marginBottom: 7 }]}>Siège social : {[co.address, co.city].filter(Boolean).join(" ")}</Text>
+          <Text style={[tp.b, { textAlign: "center", marginBottom: 7 }]}>{ids.filter((t) => t.label.toUpperCase() !== "ICE").map((t) => `${t.label} : ${t.value}`).join(" / ")}</Text>
+          <Text style={[tp.b, { textAlign: "center" }]}>{ids.filter((t) => t.label.toUpperCase() === "ICE").map((t) => `${t.label} : ${t.value}`).join(" / ")}</Text>
+        </View>
+      </View>
+      <View style={[tp.row, { marginTop: 10, marginLeft: "52%" }]}>
+        <Text style={[tp.b, { borderBottom: "1 solid #000", paddingHorizontal: 4 }]}>Date :    {date(inv.issueDate)}</Text>
+      </View>
+      <View style={[tp.row, { marginTop: 6 }]}>
+        <View style={{ width: "50%", alignItems: "center", justifyContent: "center" }}>
+          <Text style={[tp.b, { marginBottom: 6 }]}>{m ? `FACTURE ${m[1]} N°` : "FACTURE N°"}</Text>
+          <Text style={tp.b}>{m ? m[2] : inv.number}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text><Text style={tp.b}>Client : </Text>{cl.name}</Text>
+          <Text><Text style={tp.b}>ICE : </Text>{taxId(cl.taxIds, "ICE")}</Text>
+          <Text><Text style={tp.b}>ADRESSE : </Text>{[cl.address, cl.city].filter(Boolean).join(", ")}</Text>
+          <Text><Text style={tp.b}>Code client : </Text>{cl.code}</Text>
+        </View>
+      </View>
+      <View style={tp.table}>
+        <View style={tp.row} fixed>
+          {TP_COLS.map((c, i) => <Text key={c.h} style={[tp.th, col(i)]}>{c.h}</Text>)}
+        </View>
+        {inv.lines.map((l, k) => (
+          <View key={k} style={tp.row} wrap={false}>
+            <Text style={[tp.td, col(0)]}>{l.reference}</Text>
+            <Text style={[tp.td, col(1)]}>{l.designation}</Text>
+            <Text style={[tp.td, col(2)]}>{money(l.unitPriceHtCents)}</Text>
+            <Text style={[tp.td, col(3)]}>{formatQuantity(l.quantityMilli)}</Text>
+            <Text style={[tp.td, col(4)]}>{money(l.totalHtCents)}</Text>
+            <Text style={[tp.td, col(5)]}>{formatRate(l.vatRateBp).replace(" %", "%")}</Text>
+          </View>
+        ))}
+        <View style={[tp.row, { flexGrow: 1 }]}>
+          {TP_COLS.map((c, i) => <View key={c.h} style={[tp.td, col(i)]} />)}
+        </View>
+      </View>
+      <View wrap={false}>
+        <View style={{ marginTop: 8, borderTop: "1 solid #000" }}>
+          {totals.map(([k, v]) => (
+            <View key={k} style={tp.tot}>
+              <Text style={[tp.td, tp.b, { width: "55%", textAlign: "center", borderRight: "1 solid #000" }]}>{k}</Text>
+              <Text style={[tp.td, tp.b, { flex: 1, textAlign: "right" }]}>{money(v)}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={{ marginTop: 12, paddingLeft: 30 }}>
+          <Text style={[tp.b, { fontSize: 9.5, textDecoration: "underline", marginLeft: 30, marginBottom: 3 }]}>Arrêtée la présente facture à la somme de :</Text>
+          <Text style={[tp.b, { fontSize: 9.5 }]}>{amountToWords(inv.totalTtcCents, currencyWords(inv.currencyCode, inv.currencyLabel))}</Text>
+        </View>
+      </View>
+      <View style={{ alignItems: "center", marginTop: 10 }} fixed>
+        <Image src={logo} style={{ height: 42, objectFit: "contain" }} />
+      </View>
+    </Page>
+  );
+}
+
 // ── Modèle classique v1 (logo, couleur, coordonnées bancaires, mentions) ──
 
 const cl1 = StyleSheet.create({
@@ -426,6 +515,7 @@ export async function renderInvoicePdf(inv: PdfInvoice, logo: Buffer | null = nu
   const page = template === "zkmaroc-v1" ? <ZkMarocV1 inv={inv} />
     : template === "nextplus-v1" ? <NextplusV1 inv={inv} />
     : template === "boxtard-v1" ? <BoxtardV1 inv={inv} />
+    : template === "thepieces-v1" ? <ThePiecesV1 inv={inv} />
     : <ClassiqueV1 inv={inv} logo={logo} />;
   // Date de création fixée à la date de la facture : même facture → même fichier, octet pour octet.
   return renderToBuffer(<Document title={`Facture ${inv.number}`} author={(inv.companySnapshot as CompanySnap).legalName}
