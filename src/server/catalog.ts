@@ -91,6 +91,31 @@ export async function deleteProduct(id: string, actor: Actor) {
   ]);
 }
 
+// Actions groupées depuis la liste des produits (sélection multiple).
+const bulkSchema = z.object({
+  ids: z.array(z.string()).min(1, "Aucun produit sélectionné.").max(5000),
+  action: z.enum(["delete", "category"]),
+  categoryId: z.string().nullable().optional(),
+});
+
+export async function bulkProducts(raw: unknown, actor: Actor) {
+  const { ids, action, categoryId } = bulkSchema.parse(raw);
+  if (action === "category") {
+    if (categoryId && !(await prisma.category.findUnique({ where: { id: categoryId } })))
+      throw new AppError("Catégorie introuvable.", 404);
+    const r = await prisma.product.updateMany({ where: { id: { in: ids } }, data: { categoryId: categoryId ?? null } });
+    return { count: r.count };
+  }
+  // Comme deleteProduct : les lignes de facture gardent leur copie (productId passe à null).
+  const products = await prisma.product.findMany({ where: { id: { in: ids } } });
+  await prisma.$transaction([
+    prisma.auditLog.createMany({ data: products.map((p) => ({ action: "PRODUIT_SUPPRIME", entity: "Product", entityId: p.id, userId: actor.id, userName: actor.name,
+      data: { reference: p.reference, designation: p.designation, unitPriceTtcCents: p.unitPriceTtcCents } })) }),
+    prisma.product.deleteMany({ where: { id: { in: products.map((p) => p.id) } } }),
+  ]);
+  return { count: products.length };
+}
+
 // ── Taux de TVA ──
 export const taxRateSchema = z.object({
   label: required("Le libellé", 50),

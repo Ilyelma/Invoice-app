@@ -193,6 +193,9 @@ tr.warn td { background: var(--warn-soft); }
 .lines-table td { padding: 4px; height: auto; }
 .lines-table th { padding: 8px 4px; }
 .lines-table input, .lines-table select { width: 100%; }
+.cell-check { width: 1%; padding-right: 0; }
+.cell-actions { width: 1%; white-space: nowrap; }
+.bulk-bar { align-items: center; padding: 8px 12px; background: var(--panel); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
 .th-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; }
 .th-sort:hover { color: var(--text); }
 .th-sort:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
