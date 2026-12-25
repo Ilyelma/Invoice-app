@@ -8,7 +8,7 @@ import { ROLE_LABEL, type Category, type Company, type Role, type TaxRate } from
 import { formatInvoiceNumber } from "@/lib/numbering";
 import { formatRate, parseCents } from "@/lib/money";
 
-const TEMPLATES = [{ id: "zkmaroc-v1", label: "ZK MAROC (v1)" }, { id: "nextplus-v1", label: "NEXTPLUS (v1)" }, { id: "boxtard-v1", label: "BOXTARD (v1)" }, { id: "classique-v1", label: "Classique (logo + couleur)" }];
+const TEMPLATES = [{ id: "zkmaroc-v1", label: "ZK MAROC (v1)" }, { id: "nextplus-v1", label: "NEXTPLUS (v1)" }, { id: "boxtard-v1", label: "BOXTARD (v1)" }, { id: "thepieces-v1", label: "THE PIECES (v1)" }, { id: "classique-v1", label: "Classique (logo + couleur)" }];
 
 export default function SettingsPage() {
   const { isAdmin } = useSession();
