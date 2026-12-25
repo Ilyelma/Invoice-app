@@ -7,6 +7,12 @@ import { useSession } from "@/client/session";
 import { ErrorBox, Modal, Money, useAction } from "@/client/ui";
 import type { Product } from "@/client/types";
 import { formatCents, formatRate, htFromTtc, parseCents } from "@/lib/money";
+import { Pager, SortTh, useSortPage } from "@/client/table";
+
+const SORT_KEYS: Record<string, (p: Product) => string | number> = {
+  reference: (p) => p.reference, designation: (p) => p.designation, category: (p) => p.category?.name ?? "",
+  ttc: (p) => p.unitPriceTtcCents, vat: (p) => p.vatRateBp, ht: (p) => Number(htFromTtc(p.unitPriceTtcCents, p.vatRateBp)),
+};
 
 type Form = { id?: string; reference: string; designation: string; unit: string; price: string; vatRateBp: number; categoryId: string; archived: boolean };
 
@@ -21,13 +27,15 @@ export default function ProductsPage() {
   const data = items?.filter((p) => (archived === "all" || p.archived === (archived === "1"))
     && (!categoryId || p.categoryId === (categoryId === "none" ? null : categoryId))
     && (!n || p.designation.toLowerCase().includes(n) || p.reference.toLowerCase().includes(n)));
+  const t = useSortPage(data, SORT_KEYS, { by: "", dir: "asc" });
   const [form, setForm] = useState<Form | null>(null);
-  // Sélection multiple : seules les lignes visibles (filtres en cours) sont concernées par les actions groupées
+  // Sélection multiple : seuls les produits du filtre en cours sont concernés par les actions groupées.
+  // La case d'en-tête coche la page affichée ; la barre propose ensuite d'étendre à tout le filtre.
   const [sel, setSel] = useState<Set<string>>(new Set());
   const picked = data?.filter((p) => sel.has(p.id)) ?? [];
-  const allPicked = !!data?.length && picked.length === data.length;
+  const pagePicked = !!t.shown?.length && t.shown.every((p) => sel.has(p.id));
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const toggleAll = () => setSel(allPicked ? new Set() : new Set(data?.map((p) => p.id)));
+  const togglePage = () => setSel((s) => { const n = new Set(s); t.shown?.forEach((p) => (pagePicked ? n.delete(p.id) : n.add(p.id))); return n; });
   const [bulkCat, setBulkCat] = useState("");
   const [importing, setImporting] = useState(false);
   const act = useAction();
@@ -81,13 +89,13 @@ export default function ProductsPage() {
         {canWrite && <button className="btn" onClick={openNew}><Plus size={16} strokeWidth={1.5} aria-hidden />Nouveau produit</button>}
       </div>
       <div className="toolbar">
-        <input type="search" placeholder="Rechercher un produit" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
-        <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Catégorie">
+        <input type="search" placeholder="Rechercher un produit" value={q} onChange={(e) => { setQ(e.target.value); t.setPage(1); }} aria-label="Rechercher" />
+        <select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); t.setPage(1); }} aria-label="Catégorie">
           <option value="">Toutes catégories</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           <option value="none">Sans catégorie</option>
         </select>
-        <select value={archived} onChange={(e) => setArchived(e.target.value as typeof archived)} aria-label="Archivage">
+        <select value={archived} onChange={(e) => { setArchived(e.target.value as typeof archived); t.setPage(1); }} aria-label="Archivage">
           <option value="0">Actifs</option><option value="1">Archivés</option><option value="all">Tous</option>
         </select>
       </div>
@@ -95,6 +103,9 @@ export default function ProductsPage() {
       {canWrite && picked.length > 0 && (
         <div className="toolbar bulk-bar">
           <strong>{picked.length} sélectionné(s)</strong>
+          {data && picked.length < data.length && pagePicked && (
+            <button className="btn-ghost" onClick={() => setSel(new Set(data.map((p) => p.id)))}>Sélectionner les {data.length} produits du filtre</button>
+          )}
           <select value={bulkCat} onChange={(e) => setBulkCat(e.target.value)} aria-label="Nouvelle catégorie">
             <option value="">Changer la catégorie…</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -107,9 +118,11 @@ export default function ProductsPage() {
       )}
       <div className="table-wrap">
         <table>
-          <thead><tr>{canWrite && <th className="cell-check"><input type="checkbox" checked={allPicked} onChange={toggleAll} aria-label="Tout sélectionner" /></th>}<th>Référence</th><th>Désignation</th><th>Catégorie</th><th className="right">Prix TTC</th><th className="right">TVA</th><th className="right">Prix HT</th><th /></tr></thead>
+          <thead><tr>{canWrite && <th className="cell-check"><input type="checkbox" checked={pagePicked} onChange={togglePage} aria-label="Sélectionner les produits de cette page" title="Sélectionner les produits de cette page" /></th>}
+            <SortTh k="reference" label="Référence" t={t} /><SortTh k="designation" label="Désignation" t={t} /><SortTh k="category" label="Catégorie" t={t} />
+            <SortTh k="ttc" label="Prix TTC" t={t} right /><SortTh k="vat" label="TVA" t={t} right /><SortTh k="ht" label="Prix HT" t={t} right /><th /></tr></thead>
           <tbody>
-            {data?.map((p) => (
+            {t.shown?.map((p) => (
               <tr key={p.id} className={p.archived ? "archived" : ""}>
                 {canWrite && <td className="cell-check"><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Sélectionner ${p.reference}`} /></td>}
                 <td className="num">{p.reference}</td>
@@ -131,6 +144,7 @@ export default function ProductsPage() {
           </tbody>
         </table>
       </div>
+      {data && <Pager total={data.length} noun="produit" {...t} />}
 
       {form && (
         <Modal title={form.id ? "Modifier le produit" : "Nouveau produit"} onClose={() => setForm(null)}>

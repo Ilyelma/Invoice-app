@@ -7,6 +7,9 @@ import { useSession } from "@/client/session";
 import { ClientModal } from "@/client/client-form";
 import { ErrorBox, useAction } from "@/client/ui";
 import type { Client } from "@/client/types";
+import { Pager, SortTh, useSortPage } from "@/client/table";
+
+const SORT_KEYS: Record<string, (c: Client) => string> = { code: (c) => c.code, name: (c) => c.name, city: (c) => c.city };
 
 export default function ClientsPage() {
   const { canWrite } = useSession();
@@ -17,6 +20,7 @@ export default function ClientsPage() {
   const n = q.trim().toLowerCase();
   const data = items?.filter((c) => (archived === "all" || c.archived === (archived === "1"))
     && (!n || c.name.toLowerCase().includes(n) || c.code.toLowerCase().includes(n)));
+  const t = useSortPage(data, SORT_KEYS, { by: "", dir: "asc" });
   const [edit, setEdit] = useState<Client | "new" | null>(null);
   const act = useAction();
 
@@ -35,17 +39,17 @@ export default function ClientsPage() {
         {canWrite && <button className="btn" onClick={() => setEdit("new")}><Plus size={16} strokeWidth={1.5} aria-hidden />Nouveau client</button>}
       </div>
       <div className="toolbar">
-        <input type="search" placeholder="Rechercher un client" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
-        <select value={archived} onChange={(e) => setArchived(e.target.value as typeof archived)} aria-label="Archivage">
+        <input type="search" placeholder="Rechercher un client" value={q} onChange={(e) => { setQ(e.target.value); t.setPage(1); }} aria-label="Rechercher" />
+        <select value={archived} onChange={(e) => { setArchived(e.target.value as typeof archived); t.setPage(1); }} aria-label="Archivage">
           <option value="0">Actifs</option><option value="1">Archivés</option><option value="all">Tous</option>
         </select>
       </div>
       <ErrorBox error={error || act.error} />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Code</th><th>Nom</th><th>Identifiants</th><th>Ville</th><th>Contact</th><th /></tr></thead>
+          <thead><tr><SortTh k="code" label="Code" t={t} /><SortTh k="name" label="Nom" t={t} /><th>Identifiants</th><SortTh k="city" label="Ville" t={t} /><th>Contact</th><th /></tr></thead>
           <tbody>
-            {data?.map((c) => (
+            {t.shown?.map((c) => (
               <tr key={c.id} className={c.archived ? "archived" : ""}>
                 <td>{c.code}</td>
                 <td>{c.name}{c.archived && <> <span className="badge">archivé</span></>}</td>
@@ -65,6 +69,7 @@ export default function ClientsPage() {
           </tbody>
         </table>
       </div>
+      {data && <Pager total={data.length} noun="client" {...t} />}
       {edit && <ClientModal client={edit === "new" ? undefined : edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
     </>
   );
