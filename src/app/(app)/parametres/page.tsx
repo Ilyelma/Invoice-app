@@ -45,6 +45,12 @@ function CompanySettings() {
     setCompanyId(c.id);
     setSaved("Enregistré. Les factures déjà émises gardent les anciennes informations.");
   });
+  const remove = () => act.run(async () => {
+    if (!confirm(`Supprimer définitivement l'entreprise « ${company.name} » ?\nToutes ses factures et ses dépenses seront supprimées. Seule une sauvegarde permet de revenir en arrière.`)) return;
+    if (prompt(`Pour confirmer, tapez le nom de l'entreprise : ${company.name}`)?.trim() !== company.name) return;
+    await api(`/companies/${company.id}`, { method: "DELETE" });
+    await reload();
+  });
   const uploadLogo = (file: File | null) => act.run(async () => {
     const form = new FormData();
     if (file) form.append("logo", file);
@@ -103,6 +109,7 @@ function CompanySettings() {
       {isAdmin && <div className="row" style={{ marginTop: 12 }}>
         <button className="btn" onClick={save} disabled={act.busy}>Enregistrer</button>
         {!f.id && <button className="btn-secondary" onClick={() => setF(company)}>Annuler</button>}
+        {f.id && <><div className="spacer" /><button className="btn-danger" onClick={remove} disabled={act.busy}>Supprimer l'entreprise</button></>}
       </div>}
     </section>
   );
