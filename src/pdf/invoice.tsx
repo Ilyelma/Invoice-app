@@ -131,6 +131,103 @@ function ZkMarocV1({ inv }: { inv: PdfInvoice }) {
   );
 }
 
+// ── Modèle NEXTPLUS v1 (d'après le modèle Excel de l'entreprise) ──────────
+
+const NP_GREY = "#bfbfbf";
+const np = StyleSheet.create({
+  page: { fontFamily: "Sans", fontSize: 8.5, padding: "22 30 18 30", color: "#000", flexDirection: "column" },
+  head: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 18 },
+  box: { border: "0.8 solid #000", backgroundColor: NP_GREY },
+  row: { flexDirection: "row" },
+  cell: { paddingVertical: 2.5, paddingHorizontal: 4, fontWeight: "bold", textAlign: "center" },
+  line: { borderTop: "0.8 solid #000" },
+  sideR: { borderRight: "0.8 solid #000" },
+  table: { flexGrow: 1, border: "0.8 solid #000", marginTop: 14 },
+  th: { paddingVertical: 2.5, paddingHorizontal: 4, fontWeight: "bold", backgroundColor: NP_GREY, borderBottom: "0.8 solid #000" },
+  td: { paddingVertical: 3, paddingHorizontal: 4 },
+  footer: { alignItems: "center", marginTop: 12 },
+  footText: { fontSize: 7, color: "#1aa59a", textAlign: "center", lineHeight: 1.5, marginTop: 4 },
+});
+const NP_COLS = [
+  { h: "Réf", w: "8%", a: "center" }, { h: "Description", w: "51%", a: "left" }, { h: "PU HT", w: "12%", a: "right" },
+  { h: "Quantité", w: "10%", a: "right" }, { h: "Montant HT", w: "19%", a: "right" },
+] as const;
+const NP_LABEL_W = "59%"; // libellés client / totaux : jusqu'à la colonne PU HT, comme le modèle
+
+function NextplusV1({ inv }: { inv: PdfInvoice }) {
+  const co = inv.companySnapshot as CompanySnap;
+  const cl = inv.clientSnapshot as ClientSnap;
+  const logo = readFileSync(path.join(DIR, "nextplus-v1", "logo.png"));
+  const cur = inv.currencyCode === "MAD" ? "Dirham" : inv.currencyLabel;
+  // « 2026_00181 » s'affiche « FACTURE 2026 N° 00181 » ; un numéro libre reste entier.
+  const m = /^(\d{4})\D*(\d+)$/.exec(inv.number);
+  const footer = [
+    "Siège social : " + [co.address, co.city].filter(Boolean).join(" "),
+    ...co.taxIds.filter((t) => t.value).map((t) => `${t.label} : ${t.value}`),
+  ].join(" – ");
+  const col = (i: number) => ({ width: NP_COLS[i].w, textAlign: NP_COLS[i].a, ...(i < NP_COLS.length - 1 ? { borderRight: "0.8 solid #000" } : {}) });
+  const pair = (rows: [string, string][], labelW: string, valueAlign: "center" | "right") => (
+    <View style={np.box}>
+      {rows.map(([k, v], i) => (
+        <View key={k} style={[np.row, i ? np.line : {}]}>
+          <Text style={[np.cell, np.sideR, { width: labelW }]}>{k}</Text>
+          <Text style={[np.cell, { flex: 1, textAlign: valueAlign }]}>{v}</Text>
+        </View>
+      ))}
+    </View>
+  );
+
+  return (
+    <Page size="A4" style={np.page}>
+      <View style={np.head}>
+        <Image src={logo} style={{ width: 200, objectFit: "contain" }} />
+        <View style={{ width: 210 }}>
+          {pair([
+            [`${(co.city || "").toUpperCase()} LE`, date(inv.issueDate)],
+            [m ? `FACTURE ${m[1]} N°` : "FACTURE N°", m ? m[2] : inv.number],
+          ], "56%", "center")}
+        </View>
+      </View>
+      {pair([["CLIENT", cl.name || "—"], ["ICE", taxId(cl.taxIds, "ICE")], ["ADRESSE", [cl.address, cl.city].filter(Boolean).join(", ")]], NP_LABEL_W, "center")}
+      <View style={np.table}>
+        <View style={np.row} fixed>
+          {NP_COLS.map((c, i) => <Text key={c.h} style={[np.th, col(i), { textAlign: i === 1 ? "left" : "center" }]}>{c.h}</Text>)}
+        </View>
+        {inv.lines.map((l, k) => (
+          <View key={k} style={np.row} wrap={false}>
+            <Text style={[np.td, col(0)]}>{l.reference}</Text>
+            <Text style={[np.td, col(1)]}>{l.designation}</Text>
+            <Text style={[np.td, col(2)]}>{money(l.unitPriceHtCents)}</Text>
+            <Text style={[np.td, col(3)]}>{formatQuantity(l.quantityMilli)}</Text>
+            <Text style={[np.td, col(4)]}>{money(l.totalHtCents)}</Text>
+          </View>
+        ))}
+        {/* Colonnes vides qui s'étirent jusqu'aux totaux */}
+        <View style={[np.row, { flexGrow: 1 }]}>
+          {NP_COLS.map((c, i) => <View key={c.h} style={[np.td, col(i)]} />)}
+        </View>
+      </View>
+      <View wrap={false}>
+        <View style={{ marginTop: 8 }}>
+          {pair([
+            [`Total hors taxe ${cur}`, money(inv.totalHtCents)],
+            [`La taxe sur la valeur ajoutée (TVA) ${cur}`, money(inv.totalVatCents)],
+            [`Toutes taxes comprises ${cur}`, money(inv.totalTtcCents)],
+          ], NP_LABEL_W, "right")}
+        </View>
+        <View style={{ marginTop: 12, paddingLeft: 40 }}>
+          <Text style={{ fontWeight: "bold", fontSize: 10, textDecoration: "underline", marginLeft: 20, marginBottom: 3 }}>Arrêtée la présente facture à la somme de :</Text>
+          <Text style={{ fontWeight: "bold", fontSize: 10 }}>{amountToWords(inv.totalTtcCents, currencyWords(inv.currencyCode, inv.currencyLabel))}</Text>
+        </View>
+      </View>
+      <View style={np.footer} fixed>
+        <Image src={logo} style={{ width: 90, objectFit: "contain" }} />
+        <Text style={np.footText}>{footer}</Text>
+      </View>
+    </Page>
+  );
+}
+
 // ── Modèle classique v1 (logo, couleur, coordonnées bancaires, mentions) ──
 
 const cl1 = StyleSheet.create({
@@ -207,7 +304,9 @@ function ClassiqueV1({ inv, logo }: { inv: PdfInvoice; logo: Buffer | null }) {
 /** Génère le PDF d'une facture. `logo` ne sert qu'au modèle classique. */
 export async function renderInvoicePdf(inv: PdfInvoice, logo: Buffer | null = null): Promise<Buffer> {
   const template = (inv.companySnapshot as CompanySnap).template;
-  const page = template === "zkmaroc-v1" ? <ZkMarocV1 inv={inv} /> : <ClassiqueV1 inv={inv} logo={logo} />;
+  const page = template === "zkmaroc-v1" ? <ZkMarocV1 inv={inv} />
+    : template === "nextplus-v1" ? <NextplusV1 inv={inv} />
+    : <ClassiqueV1 inv={inv} logo={logo} />;
   // Date de création fixée à la date de la facture : même facture → même fichier, octet pour octet.
   return renderToBuffer(<Document title={`Facture ${inv.number}`} author={(inv.companySnapshot as CompanySnap).legalName}
     creationDate={inv.issueDate} modificationDate={inv.issueDate} producer="Facturation" creator="Facturation">{page}</Document>);
