@@ -19,7 +19,8 @@ const lineSchema = z.object({
   reference: text(50).optional(),
   designation: text(500).optional(),
   unit: text(20).optional(),
-  quantityMilli: z.number({ error: "Quantité invalide" }).int("Quantité invalide")
+  quantityMilli: z.number({ error: "Quantité invalide" })
+    .refine((q) => Math.abs(q * 1000 - Math.round(q * 1000)) < 1e-6, "Quantité : 6 décimales au maximum")
     .min(1, "La quantité doit être supérieure à 0").max(1_000_000_000, "Quantité trop élevée"),
   unitPriceTtcCents: cents.optional(), // prix de référence (le HT s'en déduit)
   vatRateBp: rateBp.optional(),

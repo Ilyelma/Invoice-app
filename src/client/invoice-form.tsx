@@ -41,7 +41,7 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
   const [notes, setNotes] = useState(invoice?.notes ?? "");
   const [lines, setLines] = useState<LineDraft[]>(() => (invoice?.lines ?? []).map((l) => ({
     key: ++keySeq, productId: l.productId, reference: l.reference, designation: l.designation, unit: l.unit,
-    qty: formatQuantity(l.quantityMilli), price: plain(l.unitPriceTtcCents), vatRateBp: l.vatRateBp,
+    qty: formatQuantity(l.quantityMilli, 6), price: plain(l.unitPriceTtcCents), vatRateBp: l.vatRateBp,
   })));
   const [numbering, setNumbering] = useState<Numbering | null>(null);
   const [taken, setTaken] = useState(false);

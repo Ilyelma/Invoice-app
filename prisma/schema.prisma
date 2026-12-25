@@ -233,7 +233,7 @@ model InvoiceLine {
   reference         String @default("")
   designation       String
   unit              String @default("")
-  quantityMilli     Int
+  quantityMilli     Float // millièmes, jusqu'à 3 décimales (quantité à 6 décimales) ; affichée avec 3 au plus
   unitPriceTtcCents Int // prix de référence, saisi
   unitPriceHtCents  Int // déduit du TTC (affiché sur le PDF)
   vatRateBp         Int
