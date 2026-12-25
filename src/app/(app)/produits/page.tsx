@@ -22,6 +22,13 @@ export default function ProductsPage() {
     && (!categoryId || p.categoryId === (categoryId === "none" ? null : categoryId))
     && (!n || p.designation.toLowerCase().includes(n) || p.reference.toLowerCase().includes(n)));
   const [form, setForm] = useState<Form | null>(null);
+  // Sélection multiple : seules les lignes visibles (filtres en cours) sont concernées par les actions groupées
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const picked = data?.filter((p) => sel.has(p.id)) ?? [];
+  const allPicked = !!data?.length && picked.length === data.length;
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSel(allPicked ? new Set() : new Set(data?.map((p) => p.id)));
+  const [bulkCat, setBulkCat] = useState("");
   const [importing, setImporting] = useState(false);
   const act = useAction();
   const defaultRate = taxRates.find((t) => t.isDefault)?.rateBp ?? taxRates[0]?.rateBp ?? 0;
@@ -55,6 +62,14 @@ export default function ProductsPage() {
     reload();
   });
 
+  const bulk = (action: "delete" | "category") => act.run(async () => {
+    const n = picked.length;
+    if (action === "delete" && !confirm(`Supprimer définitivement ${n} produit(s) ?\nLes factures existantes ne changent pas. Pour seulement les masquer, utilisez « Archiver ».`)) return;
+    if (action === "category" && !bulkCat) throw new Error("Choisissez la catégorie à appliquer.");
+    await api("/products/bulk", { method: "POST", body: { ids: picked.map((p) => p.id), action, categoryId: bulkCat === "none" ? null : bulkCat } });
+    setSel(new Set()); setBulkCat(""); reload();
+  });
+
   const formPrice = form ? parseCents(form.price) : null;
   return (
     <>
@@ -77,20 +92,34 @@ export default function ProductsPage() {
         </select>
       </div>
       <ErrorBox error={error || act.error} />
+      {canWrite && picked.length > 0 && (
+        <div className="toolbar bulk-bar">
+          <strong>{picked.length} sélectionné(s)</strong>
+          <select value={bulkCat} onChange={(e) => setBulkCat(e.target.value)} aria-label="Nouvelle catégorie">
+            <option value="">Changer la catégorie…</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <option value="none">Sans catégorie</option>
+          </select>
+          <button className="btn-secondary" disabled={act.busy || !bulkCat} onClick={() => bulk("category")}>Appliquer</button>
+          <button className="btn-danger" disabled={act.busy} onClick={() => bulk("delete")}>Supprimer</button>
+          <button className="btn-ghost" onClick={() => setSel(new Set())}>Tout désélectionner</button>
+        </div>
+      )}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th className="right">Prix TTC</th><th className="right">TVA</th><th className="right">Prix HT</th><th /></tr></thead>
+          <thead><tr>{canWrite && <th className="cell-check"><input type="checkbox" checked={allPicked} onChange={toggleAll} aria-label="Tout sélectionner" /></th>}<th>Référence</th><th>Désignation</th><th>Catégorie</th><th className="right">Prix TTC</th><th className="right">TVA</th><th className="right">Prix HT</th><th /></tr></thead>
           <tbody>
             {data?.map((p) => (
               <tr key={p.id} className={p.archived ? "archived" : ""}>
-                <td>{p.reference}</td>
+                {canWrite && <td className="cell-check"><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Sélectionner ${p.reference}`} /></td>}
+                <td className="num">{p.reference}</td>
                 <td>{p.designation || <span className="muted">—</span>}{p.archived && <> <span className="badge">archivé</span></>}</td>
                 <td>{p.category?.name}</td>
-                <td className="right"><strong><Money cents={p.unitPriceTtcCents} /></strong></td>
-                <td className="right">{formatRate(p.vatRateBp)}</td>
-                <td className="right muted"><Money cents={Number(htFromTtc(p.unitPriceTtcCents, p.vatRateBp))} /></td>
-                <td className="right">
-                  {canWrite && <div className="row" style={{ justifyContent: "flex-end" }}>
+                <td className="right num"><strong><Money cents={p.unitPriceTtcCents} /></strong></td>
+                <td className="right num">{formatRate(p.vatRateBp)}</td>
+                <td className="right num muted"><Money cents={Number(htFromTtc(p.unitPriceTtcCents, p.vatRateBp))} /></td>
+                <td className="right cell-actions">
+                  {canWrite && <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
                     <button className="btn-ghost" onClick={() => openEdit(p)}>Modifier</button>
                     <button className="btn-ghost" onClick={() => toggleArchive(p)}>{p.archived ? "Désarchiver" : "Archiver"}</button>
                     <button className="btn-ghost" onClick={() => remove(p)}>Supprimer</button>
@@ -98,7 +127,7 @@ export default function ProductsPage() {
                 </td>
               </tr>
             ))}
-            {data?.length === 0 && <tr><td colSpan={7} className="muted">Aucun produit.</td></tr>}
+            {data?.length === 0 && <tr><td colSpan={canWrite ? 8 : 7} className="muted">Aucun produit.</td></tr>}
           </tbody>
         </table>
       </div>
