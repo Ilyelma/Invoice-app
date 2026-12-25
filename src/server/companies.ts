@@ -4,7 +4,7 @@ import { prisma } from "./db";
 import { AppError } from "./errors";
 import { required, taxIds, text } from "./validation";
 
-export const TEMPLATES = ["zkmaroc-v1", "nextplus-v1", "classique-v1"] as const;
+export const TEMPLATES = ["zkmaroc-v1", "nextplus-v1", "boxtard-v1", "classique-v1"] as const;
 
 export const companySchema = z.object({
   name: required("Le nom", 100),
