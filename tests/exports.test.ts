@@ -48,11 +48,11 @@ describe("exports", () => {
   it("Excel de la déclaration : montants numériques et totaux", async () => {
     await make("2026-05-02", 1000);
     await make("2026-05-03", 2000);
-    const { data } = await declarationXlsx({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31" }, true);
+    const { data } = await declarationXlsx({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31", pointage: "1" });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(new Uint8Array(data).buffer);
     const ws = wb.getWorksheet("Déclaration")!;
-    const total = ws.getRows(1, ws.rowCount)!.find((r) => r.getCell(1).value === "Total période")!;
+    const total = ws.getRows(1, ws.rowCount)!.find((r) => String(r.getCell(1).value).startsWith("Total période"))!;
     expect(total.getCell(4).value).toBe(3000); // HT
     expect(total.getCell(5).value).toBe(600); // TVA 20 %
     expect(total.getCell(6).value).toBe(3600); // TTC
@@ -64,15 +64,31 @@ describe("exports", () => {
     const b = await make("2026-05-03", 2000);
     const since = new Date(Date.now() - 1000).toISOString();
     await setReconciliation(b.id, { checked: true }, actor);
-    const { data } = await declarationXlsx({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31", since }, true);
+    const { data } = await declarationXlsx({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31", since, pointage: "1" });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(new Uint8Array(data).buffer);
     const rows = wb.getWorksheet("Déclaration")!.getRows(1, 50)!.map((r) => r.getCell(1).value);
     expect(rows).toContain(b.number);
     expect(rows.filter((v) => typeof v === "string" && /^2026_/.test(v))).toHaveLength(1);
     const ws = wb.getWorksheet("Déclaration")!;
-    const total = ws.getRows(1, ws.rowCount)!.find((r) => r.getCell(1).value === "Total session")!;
+    const total = ws.getRows(1, ws.rowCount)!.find((r) => String(r.getCell(1).value).startsWith("Total session"))!;
     expect(total.getCell(6).value).toBe(2400);
+  });
+});
+
+describe("export de la déclaration au choix", () => {
+  it("colonnes choisies dans l'ordre, tri, et sans récapitulatif", async () => {
+    await make("2026-05-02", 1000);
+    await make("2026-05-03", 2000);
+    const { data } = await declarationXlsx({ companyId: ctx.company.id, from: "2026-05-01", to: "2026-05-31", cols: "ttc,number,inconnue", recap: "0", sort: "ttc", dir: "desc" });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(new Uint8Array(data).buffer);
+    const vals = wb.getWorksheet("Déclaration")!.getRows(1, 20)!.map((r) => (r.values as unknown[]).slice(1));
+    const head = vals.findIndex((v) => v[0] === "Total TTC");
+    expect(vals[head]).toEqual(["Total TTC", "Numéro"]);
+    expect(vals[head + 1]).toEqual([2400, "2026_00002"]); // tri TTC décroissant
+    expect(vals[head + 2]).toEqual([1200, "2026_00001"]);
+    expect(vals.flat()).not.toContain("Récapitulatif TVA");
   });
 });
 

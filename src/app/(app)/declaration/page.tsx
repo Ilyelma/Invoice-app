@@ -1,5 +1,5 @@
 "use client";
-import { ArrowDown, ArrowUp, Check, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, qs } from "@/client/api";
@@ -7,6 +7,7 @@ import { useSession } from "@/client/session";
 import { ErrorBox, Money, PeriodPicker, currentMonthPeriod, frDate, frDateTime, periodRange, today, useAction, useLoad } from "@/client/ui";
 import { STATUS_LABEL, type Status } from "@/client/types";
 import { formatCents, formatRate, parseCents } from "@/lib/money";
+import { sortDeclarationRows } from "@/lib/declaration-sort";
 
 type Row = {
   id: string; number: string; issueDate: string; clientName: string; status: Status; paymentMethod: string; chequeBatch: string; vatRateBp: number;
@@ -35,11 +36,14 @@ const plain = (cents: number) => formatCents(cents).replace(/\u202f/g, "");
 export default function DeclarationPage() {
   const { company, canWrite, me } = useSession();
   const [period, setPeriod] = useState(currentMonthPeriod());
-  const [filter, setFilter] = useState("toutes");
+  const [filter, setFilter] = useState("non_pointees"); // onglet : la page s'ouvre sur « À pointer »
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [batch, setBatch] = useState("");
-  const [withCheck, setWithCheck] = useState(true);
+  const [sort, setSort] = useState({ by: "", dir: "asc" as "asc" | "desc" }); // vide : date puis numéro
+  const sortBy = (by: string) => setSort((s) => (s.by !== by ? { by, dir: "asc" } : s.dir === "asc" ? { by, dir: "desc" } : { by: "", dir: "asc" }));
+  const [recap, setRecap] = useState(true); // récapitulatif TVA dans l'export, mémorisé dans ce navigateur
+  useEffect(() => { setRecap(localStorage.getItem("export-declaration-recap") !== "0"); }, []);
   const [cols, setCols] = useState<ColPrefs>(DEFAULT_COLS);
   const [showCols, setShowCols] = useState(false);
   const { from, to } = periodRange(period.kind, period.year, period.index, period.from, period.to);
@@ -53,9 +57,9 @@ export default function DeclarationPage() {
     const t = new Date(server ? Date.parse(server) - 1000 : Date.now()).toISOString();
     localStorage.setItem(sessionKey, t); setSince(t); // le tableau reste tel quel : on pointe, l'export ne prend que la session
   };
-  const endSession = () => { localStorage.removeItem(sessionKey); setSince(""); if (filter === "session") setFilter("toutes"); };
+  const endSession = () => { localStorage.removeItem(sessionKey); setSince(""); if (filter === "session") setFilter("pointees"); };
   const inSession = (r: Row) => !!since && r.checked && !!r.checkedAt && r.checkedAt >= since;
-  const params = { companyId: company.id, from, to, filter: filter === "session" ? "toutes" : filter, since: since || undefined };
+  const params = { companyId: company.id, from, to, filter: since || filter === "session" ? "toutes" : filter, since: since || undefined };
   // Toute la période est chargée une fois : filtres et pointage se font ensuite sans attendre le serveur.
   const { data, error, reload, setData } = useLoad(() => (from && to ? api<Declaration>("/declaration" + qs({ companyId: company.id, from, to })) : Promise.resolve(null)), [company.id, from, to]);
   const act = useAction();
@@ -106,22 +110,31 @@ export default function DeclarationPage() {
 
   // Filtres d'affichage, tous dans le navigateur
   const needle = q.trim().toLowerCase();
-  const rows = all.filter((r) =>
+  const rows = sortDeclarationRows(all.filter((r) =>
     (filter === "toutes" || (filter === "session" ? inSession(r) : (filter === "pointees") === r.checked)) &&
     (!needle || r.number.toLowerCase().includes(needle) || r.clientName.toLowerCase().includes(needle)) &&
     (!status || r.status === status) &&
-    (!batch || (batch === "-" ? !r.chequeBatch : r.chequeBatch === batch)));
-  const filtered = !!(needle || status || batch || filter !== "toutes");
+    (!batch || (batch === "-" ? !r.chequeBatch : r.chequeBatch === batch))), sort.by, sort.dir);
+  const narrowed = !!(needle || status || batch);
+  const filtered = narrowed || filter !== "toutes";
   const shown = {
     htCents: rows.reduce((s, r) => s + r.htCents, 0), ttcCents: rows.reduce((s, r) => s + r.ttcCents, 0),
     vat: (rate: number) => rows.reduce((s, r) => s + (r.vatRateBp === rate ? r.vatCents : 0), 0),
   };
 
+  // En-têtes cliquables : croissant, décroissant, puis ordre d'origine
+  const th = (k: string, label: string, right = false, key = k, style?: React.CSSProperties) => (
+    <th key={key} className={right ? "right" : ""} style={style} aria-sort={sort.by === k ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+      <button className="th-sort" onClick={() => sortBy(k)}>
+        {label}{sort.by === k && (sort.dir === "asc" ? <ChevronUp size={14} strokeWidth={1.5} aria-hidden /> : <ChevronDown size={14} strokeWidth={1.5} aria-hidden />)}
+      </button>
+    </th>
+  );
   const headers: Record<string, ReactNode> = {
-    tick: <th key="tick" style={{ width: 1 }}>Pointé</th>, number: <th key="number">Numéro</th>, date: <th key="date">Date</th>, client: <th key="client">Client</th>,
-    ht: <th key="ht" className="right">Total HT</th>, tva: rates.map((r) => <th key={"tva" + r} className="right">TVA {formatRate(r)}</th>),
-    ttc: <th key="ttc" className="right">Total TTC</th>, status: <th key="status">Statut</th>, payment: <th key="payment">Paiement</th>,
-    batch: <th key="batch">Remise</th>, checkedAt: <th key="checkedAt">Pointage</th>, note: <th key="note">Note (réf. opération)</th>,
+    tick: th("tick", "Pointé", false, "tick", { width: 1 }), number: th("number", "Numéro"), date: th("date", "Date"), client: th("client", "Client"),
+    ht: th("ht", "Total HT", true), tva: rates.map((r) => th("tva", `TVA ${formatRate(r)}`, true, "tva" + r)),
+    ttc: th("ttc", "Total TTC", true), status: th("status", "Statut"), payment: th("payment", "Paiement"),
+    batch: th("batch", "Remise"), checkedAt: th("checkedAt", "Pointage"), note: th("note", "Note (réf. opération)"),
   };
   const cell = (k: string, r: Row): ReactNode => {
     switch (k) {
@@ -172,19 +185,24 @@ export default function DeclarationPage() {
     </>
   );
 
-  const exportQs = qs({ ...params, pointage: withCheck ? 1 : 0 });
+  // L'export reprend les colonnes affichées (dans leur ordre) et le tri du tableau
+  const exportQs = qs({ ...params, cols: visible.join(","), recap: recap ? 1 : 0, sort: sort.by, dir: sort.dir });
   return (
     <>
       <div className="page-head">
         <h1>Déclaration</h1>
         <span className="muted small">{company.name}</span>
       </div>
+      <div className="chips" role="tablist" aria-label="Pointage" style={{ marginBottom: 12 }}>
+        {[["non_pointees", "À pointer", remainingToCheck], ["pointees", "Pointées", all.length - remainingToCheck], ["toutes", "Toutes", all.length],
+          ...(since ? [["session", "Pointées pendant la session", all.filter(inSession).length]] : [])].map(([k, label, n]) => (
+          <button key={k} role="tab" className="chip tab" aria-selected={filter === k} aria-pressed={filter === k} onClick={() => setFilter(k as string)}>
+            {label} <span className="muted">{data ? n : ""}</span>
+          </button>
+        ))}
+      </div>
       <div className="toolbar">
         <PeriodPicker value={period} onChange={setPeriod} />
-        <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Pointage">
-          <option value="toutes">Pointées et non pointées</option><option value="pointees">Pointées</option><option value="non_pointees">Non pointées</option>
-          {since && <option value="session">Pointées pendant la session</option>}
-        </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Statut">
           <option value="">Tous statuts</option>
           {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -194,7 +212,7 @@ export default function DeclarationPage() {
           {data?.chequeBatches.map((b) => <option key={b.chequeBatch} value={b.chequeBatch}>Remise {b.chequeBatch}</option>)}
         </select>
         <input type="search" placeholder="Numéro ou client" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Numéro ou client" />
-        {filtered && <button className="btn-ghost" onClick={() => { setFilter("toutes"); setStatus(""); setBatch(""); setQ(""); }}><X size={14} strokeWidth={1.5} aria-hidden />Effacer les filtres</button>}
+        {narrowed && <button className="btn-ghost" onClick={() => { setStatus(""); setBatch(""); setQ(""); }}><X size={14} strokeWidth={1.5} aria-hidden />Effacer les filtres</button>}
         <div className="combo">
           <button className="btn-secondary" onClick={() => setShowCols(!showCols)} aria-expanded={showCols}>Colonnes</button>
           {showCols && (
@@ -214,7 +232,9 @@ export default function DeclarationPage() {
           )}
         </div>
         <div className="spacer" />
-        <label className="check"><input type="checkbox" checked={withCheck} onChange={(e) => setWithCheck(e.target.checked)} /> Exporter le pointage</label>
+        <label className="check" title="Les colonnes exportées sont celles affichées (bouton « Colonnes »)">
+          <input type="checkbox" checked={recap} onChange={(e) => { setRecap(e.target.checked); localStorage.setItem("export-declaration-recap", e.target.checked ? "1" : "0"); }} /> Récapitulatif TVA dans l'export
+        </label>
         <a className="btn-secondary" href={"/api/exports/declaration.xlsx" + exportQs}>Excel</a>
         <a className="btn-secondary" href={"/api/exports/declaration.pdf" + exportQs} target="_blank" rel="noreferrer">PDF</a>
       </div>
