@@ -228,6 +228,127 @@ function NextplusV1({ inv }: { inv: PdfInvoice }) {
   );
 }
 
+// ── Modèle BOXTARD v1 (d'après le modèle Excel de l'entreprise) ───────────
+
+const BX_BLUE = "#3a8fd6";
+const bx = StyleSheet.create({
+  page: { fontFamily: "Sans", fontSize: 8.5, padding: "16 22 14 22", color: "#000", flexDirection: "column" },
+  frame: { flexGrow: 1, border: "1 solid #000", padding: 2, marginTop: 8 },
+  inner: { flexGrow: 1, border: "0.6 solid #000", padding: "10 10 8 10", flexDirection: "column" },
+  row: { flexDirection: "row" },
+  b: { fontWeight: "bold" },
+  table: { flexGrow: 1, border: "0.8 solid #000", marginTop: 14 },
+  th: { paddingVertical: 2.5, paddingHorizontal: 3, fontWeight: "bold", backgroundColor: "#bfbfbf", borderBottom: "0.8 solid #000" },
+  td: { paddingVertical: 3, paddingHorizontal: 3 },
+  box: { border: "0.8 solid #000" },
+  dot: { borderBottom: "0.5 dotted #000" },
+  footer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8, borderTop: "1 solid #555", paddingTop: 6 },
+});
+const BX_COLS = [
+  { h: "Référence", w: "10%", a: "left" }, { h: "Description", w: "45%", a: "left" }, { h: "PU HT", w: "11%", a: "right" },
+  { h: "Quantité", w: "10%", a: "right" }, { h: "Montant HT", w: "12%", a: "right" }, { h: "Taux TVA", w: "12%", a: "center" },
+] as const;
+
+function BoxtardV1({ inv }: { inv: PdfInvoice }) {
+  const co = inv.companySnapshot as CompanySnap;
+  const cl = inv.clientSnapshot as ClientSnap;
+  const img = (f: string) => readFileSync(path.join(DIR, "boxtard-v1", f));
+  const icon = img("icone.png");
+  const col = (i: number) => ({ width: BX_COLS[i].w, textAlign: BX_COLS[i].a, ...(i < BX_COLS.length - 1 ? { borderRight: "0.8 solid #000" } : {}) });
+  const rate = (bp: number) => formatRate(bp).replace(" %", "%");
+  const vatRows = [800, 1000, 2000].map((bp) => [`TVA à ${bp / 100}% :`, bp === inv.vatRateBp ? money(inv.totalVatCents) : "-"]);
+  return (
+    <Page size="A4" style={bx.page}>
+      <View style={{ alignItems: "center" }}><Image src={img("logo.png")} style={{ height: 74, objectFit: "contain" }} /></View>
+      <View style={bx.frame}>
+        <View style={bx.inner}>
+          <View style={[bx.row, { justifyContent: "flex-end", marginBottom: 12, marginRight: 40 }]}>
+            <Text style={[bx.b, { fontSize: 9.5, marginRight: 24 }]}>Date :</Text><Text style={[bx.b, { fontSize: 9.5 }]}>{date(inv.issueDate)}</Text>
+          </View>
+          <View style={[bx.row, bx.box, { minHeight: 90 }]}>
+            <View style={{ width: "55%", borderRight: "0.8 solid #000", alignItems: "center", justifyContent: "center" }}>
+              <Text style={[bx.b, { marginBottom: 6 }]}>FACTURE N°</Text>
+              <Text style={[bx.b, { fontSize: 10 }]}>{inv.number}</Text>
+            </View>
+            <View style={{ flex: 1, padding: "4 6", fontSize: 8 }}>
+              <Text><Text style={bx.b}>A : </Text>{cl.name}</Text>
+              <Text><Text style={bx.b}>ICE : </Text>{taxId(cl.taxIds, "ICE")}</Text>
+              <Text><Text style={bx.b}>ADRESSE : </Text>{[cl.address, cl.city].filter(Boolean).join(", ")}</Text>
+              <View style={{ flexGrow: 1 }} />
+              <Text><Text style={bx.b}>Code client : </Text>{cl.code}</Text>
+            </View>
+          </View>
+          <View style={bx.table}>
+            <View style={bx.row} fixed>
+              {BX_COLS.map((c, i) => <Text key={c.h} style={[bx.th, col(i)]}>{c.h}</Text>)}
+            </View>
+            {inv.lines.map((l, k) => (
+              <View key={k} style={bx.row} wrap={false}>
+                <Text style={[bx.td, col(0)]}>{l.reference}</Text>
+                <Text style={[bx.td, col(1)]}>{l.designation}</Text>
+                <Text style={[bx.td, col(2)]}>{money(l.unitPriceHtCents)}</Text>
+                <Text style={[bx.td, col(3)]}>{formatQuantity(l.quantityMilli)}</Text>
+                <Text style={[bx.td, col(4)]}>{money(l.totalHtCents)}</Text>
+                <Text style={[bx.td, col(5)]}>{rate(l.vatRateBp)}</Text>
+              </View>
+            ))}
+            <View style={[bx.row, { flexGrow: 1 }]}>
+              {BX_COLS.map((c, i) => <View key={c.h} style={[bx.td, col(i)]} />)}
+            </View>
+          </View>
+          <View wrap={false} style={{ marginTop: 8 }}>
+            <View style={[bx.row, { justifyContent: "space-between" }]}>
+              <View style={{ fontSize: 7.5 }}>
+                {/* shortcut: l'application n'a pas de date d'échéance, ligne laissée vide ; ajouter un champ si besoin */}
+                <Text style={[bx.b, { marginBottom: 4 }]}>Echéance :</Text>
+                <Text><Text style={bx.b}>Règlement : </Text>{inv.paymentMethod}</Text>
+              </View>
+              <View style={{ width: 150 }}>
+                <View style={[bx.row, bx.box]}>
+                  <Text style={[bx.td, { width: 60, color: "#c0504d", borderRight: "0.8 solid #000" }]}>{inv.currencyLabel} HT</Text>
+                  <Text style={[bx.td, { flex: 1, textAlign: "right" }]}>{money(inv.totalHtCents)}</Text>
+                </View>
+              </View>
+            </View>
+            <View style={[bx.row, { justifyContent: "flex-end", marginTop: 8 }]}>
+              <View style={[bx.box, { width: 60, alignItems: "center", justifyContent: "center", borderRight: 0 }]}>
+                <Text style={[bx.b, { fontSize: 10 }]}>TOTAL {inv.currencyLabel}</Text>
+              </View>
+              <View style={[bx.box, { width: 104 }]}>
+                <View style={[bx.row, bx.dot]}><Text style={[bx.td, { width: 40, textAlign: "center" }]}>HT</Text><Text style={[bx.td, { flex: 1, textAlign: "right" }]}>{money(inv.totalHtCents)}</Text></View>
+                <View style={bx.row}><Text style={[bx.td, bx.b, { width: 40, textAlign: "center", fontSize: 10 }]}>TTC</Text><Text style={[bx.td, bx.b, { flex: 1, textAlign: "right", fontSize: 10 }]}>{money(inv.totalTtcCents)}</Text></View>
+              </View>
+            </View>
+            <View style={[bx.row, { justifyContent: "space-between", marginTop: 6 }]}>
+              <View style={{ flex: 1, paddingRight: 20 }}>
+                <Text style={[bx.b, { fontSize: 9.5, textDecoration: "underline", marginLeft: 70, marginBottom: 4 }]}>Arrêtée la présente facture à la somme de :</Text>
+                <Text style={[bx.b, { fontSize: 9.5 }]}>{amountToWords(inv.totalTtcCents, currencyWords(inv.currencyCode, inv.currencyLabel))}</Text>
+              </View>
+              <View style={[bx.box, { width: 120, fontSize: 7, fontStyle: "italic" }]}>
+                {[...vatRows, ["Total TVA :", money(inv.totalVatCents)]].map(([k, v], i) => (
+                  <View key={k} style={[bx.row, i < 3 ? bx.dot : {}]}>
+                    <Text style={[{ width: 60, padding: "1.5 3", borderRight: "0.5 dotted #000" }, i === 3 ? bx.b : {}]}>{k}</Text>
+                    <Text style={{ flex: 1, padding: "1.5 3", textAlign: "right" }}>{v}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+            <Text style={[bx.b, { fontStyle: "italic", fontSize: 9.5, marginTop: 6 }]}>Merci pour votre confiance</Text>
+          </View>
+        </View>
+      </View>
+      <View style={bx.footer} fixed>
+        <Image src={icon} style={{ height: 30, objectFit: "contain" }} />
+        <View style={{ flex: 1, alignItems: "center", fontSize: 7, color: BX_BLUE, lineHeight: 1.6 }}>
+          <Text>Siège : {[co.address, co.city].filter(Boolean).join(" ")}</Text>
+          <Text>{co.taxIds.filter((t) => t.value).map((t) => `${t.label} : ${t.value}`).join(" – ")}</Text>
+        </View>
+        <Image src={icon} style={{ height: 30, objectFit: "contain" }} />
+      </View>
+    </Page>
+  );
+}
+
 // ── Modèle classique v1 (logo, couleur, coordonnées bancaires, mentions) ──
 
 const cl1 = StyleSheet.create({
@@ -306,6 +427,7 @@ export async function renderInvoicePdf(inv: PdfInvoice, logo: Buffer | null = nu
   const template = (inv.companySnapshot as CompanySnap).template;
   const page = template === "zkmaroc-v1" ? <ZkMarocV1 inv={inv} />
     : template === "nextplus-v1" ? <NextplusV1 inv={inv} />
+    : template === "boxtard-v1" ? <BoxtardV1 inv={inv} />
     : <ClassiqueV1 inv={inv} logo={logo} />;
   // Date de création fixée à la date de la facture : même facture → même fichier, octet pour octet.
   return renderToBuffer(<Document title={`Facture ${inv.number}`} author={(inv.companySnapshot as CompanySnap).legalName}
