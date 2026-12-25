@@ -51,7 +51,7 @@ export default function DeclarationPage() {
     // Heure du serveur (qui date le pointage) plutôt que celle de l'appareil
     const server = await fetch("/api/auth/me", { method: "HEAD" }).then((r) => r.headers.get("date")).catch(() => null);
     const t = new Date(server ? Date.parse(server) - 1000 : Date.now()).toISOString();
-    localStorage.setItem(sessionKey, t); setSince(t); setFilter("session");
+    localStorage.setItem(sessionKey, t); setSince(t); // le tableau reste tel quel : on pointe, l'export ne prend que la session
   };
   const endSession = () => { localStorage.removeItem(sessionKey); setSince(""); if (filter === "session") setFilter("toutes"); };
   const inSession = (r: Row) => !!since && r.checked && !!r.checkedAt && r.checkedAt >= since;
