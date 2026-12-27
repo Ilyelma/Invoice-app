@@ -1,5 +1,5 @@
 "use client";
-import { Archive, FilePlus2, FileText, LayoutDashboard, LogOut, Menu, Moon, Package, Receipt, Settings, Sun, Users } from "lucide-react";
+import { Archive, ClipboardList, FilePlus2, FileText, LayoutDashboard, LogOut, Menu, Moon, Package, Receipt, Settings, Sun, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -16,6 +16,7 @@ const NAV = [
     { href: "/factures", label: "Factures", icon: FileText },
     { href: "/archive", label: "Archive", icon: Archive },
     { href: "/declaration", label: "Déclaration", icon: Receipt },
+    { href: "/a-faire", label: "Factures à faire", icon: ClipboardList },
   ] },
   { title: "Catalogue", items: [
     { href: "/produits", label: "Produits", icon: Package },

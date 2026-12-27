@@ -90,6 +90,7 @@ model Company {
   invoices  Invoice[]
   sequences NumberSequence[]
   expenses  Expense[]
+  todos     InvoiceTodo[]
 }
 
 // Compteur de numérotation par entreprise et par année.
@@ -288,6 +289,23 @@ model Expense {
 
 // Journal d'audit global (suppressions, opérations sensibles).
 // Pas de clé étrangère : l'entrée survit à la suppression de l'objet.
+// Factures à faire : paiements reçus (virement, chèque) notés au jour le jour, en attendant la facture.
+model InvoiceTodo {
+  id            String   @id @default(cuid())
+  date          DateTime @db.Date
+  amountCents   BigInt
+  designation   String
+  clientName    String
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  paymentMethod String
+  done          Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([done, date])
+}
+
 model AuditLog {
   id        String   @id @default(cuid())
   action    String // FACTURE_SUPPRIMEE | PRODUIT_SUPPRIME | ...
