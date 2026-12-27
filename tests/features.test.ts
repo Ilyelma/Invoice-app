@@ -7,6 +7,7 @@ import { importClients, importProducts, mapHeader, normalizeIce } from "@/server
 import { getDashboard } from "@/server/dashboard";
 import { searchAll } from "@/server/search";
 import { nextClientCode, nextProductReference, saveSettings } from "@/server/settings";
+import { createTodo, listTodos, updateTodo } from "@/server/todos";
 import { actor, resetDb } from "./helpers";
 
 let ctx: Awaited<ReturnType<typeof resetDb>>;
@@ -196,5 +197,17 @@ describe("import de clients", () => {
     expect(r).toMatchObject({ created: 1, errors: [] });
     expect((await prisma.client.findUniqueOrThrow({ where: { code: "C5" } })).taxIds).toEqual([{ label: "ICE", value: "000123456000078" }]);
     await expect(importClients(new File(["Code;Nom\nC6;Six\n"], "c.csv"), true)).rejects.toThrow(/ICE/);
+  });
+});
+
+describe("factures à faire", () => {
+  it("ajout, modification et mode de paiement contrôlé", async () => {
+    const row = { date: "2026-12-27", amountCents: 150_000, designation: "Grue 2 jours", clientName: "Client Un", companyId: ctx.company.id, paymentMethod: "Chèque Tijari" };
+    const t = await createTodo(row);
+    expect(t.done).toBe(false);
+    await updateTodo(t.id, { ...row, done: true });
+    expect((await listTodos())[0]).toMatchObject({ done: true, amountCents: 150_000n });
+    await expect(createTodo({ ...row, paymentMethod: "Espèces" })).rejects.toThrow();
+    await expect(createTodo({ ...row, clientName: " " })).rejects.toThrow();
   });
 });
