@@ -18,6 +18,7 @@ type LineDraft = { key: number; productId: string | null; reference: string; des
 type Numbering = { suggestion: string; free: string[]; startValue: number; lastValue: number };
 
 let keySeq = 0;
+export const LOT_TO_INVOICE = "lot-vers-facture"; // lignes envoyées par la page Calcul de lot, lues une fois
 // Date locale (AAAA-MM-JJ) d'il y a n jours, pour saisir une facture de la semaine passée.
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString("sv-SE"); };
 const plain = (cents: number) => formatCents(cents).replace(/\u202f/g, "");
@@ -50,6 +51,14 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice }) {
   const act = useAction();
   const productInput = useRef<HTMLInputElement>(null);
   const year = Number(issueDate.slice(0, 4)) || new Date().getFullYear();
+
+  // Lignes venues du calcul de lot : ajoutées à une nouvelle facture, puis oubliées.
+  useEffect(() => {
+    const raw = !invoice && sessionStorage.getItem(LOT_TO_INVOICE);
+    if (!raw) return;
+    sessionStorage.removeItem(LOT_TO_INVOICE);
+    try { setLines((ls) => [...ls, ...(JSON.parse(raw) as Omit<LineDraft, "key">[]).map((l) => ({ ...l, key: ++keySeq }))]); } catch {}
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Listes clients / produits chargées dès l'ouverture (puis rafraîchies en fond)
   useEffect(() => { refreshList("/clients").catch(() => {}); refreshList("/products").catch(() => {}); }, []);
