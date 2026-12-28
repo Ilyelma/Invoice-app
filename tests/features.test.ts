@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { prisma } from "@/server/db";
 import { createInvoice, getInvoice, listInvoices, updateInvoice } from "@/server/invoices";
-import { deleteCategory, saveCategory, saveProduct } from "@/server/catalog";
+import { bulkProducts, deleteCategory, saveCategory, saveProduct } from "@/server/catalog";
 import { importClients, importProducts, mapHeader, normalizeIce } from "@/server/import";
 import { getDashboard } from "@/server/dashboard";
 import { searchAll } from "@/server/search";
@@ -58,6 +58,15 @@ describe("catégories", () => {
     await saveProduct(ctx.grue.id, { reference: "P1", designation: "Grue", unitPriceTtcCents: 120_000, vatRateBp: 2000, categoryId: null });
     await deleteCategory(c.id);
     expect(await prisma.category.count()).toBe(0);
+  });
+});
+
+describe("calcul de lot", () => {
+  it("met à jour les prix de plusieurs produits d'un coup", async () => {
+    await bulkProducts({ action: "price", ids: [ctx.grue.id, ctx.transport.id], prices: [130_000, 60_050] }, actor);
+    const ps = await prisma.product.findMany({ orderBy: { reference: "asc" } });
+    expect(ps.map((p) => p.unitPriceTtcCents)).toEqual([130_000, 60_050]);
+    await expect(bulkProducts({ action: "price", ids: [ctx.grue.id], prices: [] }, actor)).rejects.toThrow(/Un prix par produit/);
   });
 });
 

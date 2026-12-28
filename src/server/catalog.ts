@@ -94,12 +94,19 @@ export async function deleteProduct(id: string, actor: Actor) {
 // Actions groupées depuis la liste des produits (sélection multiple).
 const bulkSchema = z.object({
   ids: z.array(z.string()).min(1, "Aucun produit sélectionné.").max(5000),
-  action: z.enum(["delete", "category"]),
+  action: z.enum(["delete", "category", "price"]),
   categoryId: z.string().nullable().optional(),
+  prices: z.array(cents).optional(), // action "price" : nouveau prix TTC de chaque produit, dans l'ordre de ids
 });
 
 export async function bulkProducts(raw: unknown, actor: Actor) {
-  const { ids, action, categoryId } = bulkSchema.parse(raw);
+  const { ids, action, categoryId, prices } = bulkSchema.parse(raw);
+  if (action === "price") {
+    if (prices?.length !== ids.length) throw new AppError("Un prix par produit est attendu.");
+    // Les factures déjà faites gardent leur prix figé : seul le prix de référence change.
+    const r = await prisma.$transaction(ids.map((id, i) => prisma.product.updateMany({ where: { id }, data: { unitPriceTtcCents: prices[i] } })));
+    return { count: r.reduce((s, x) => s + x.count, 0) };
+  }
   if (action === "category") {
     if (categoryId && !(await prisma.category.findUnique({ where: { id: categoryId } })))
       throw new AppError("Catégorie introuvable.", 404);

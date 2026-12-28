@@ -110,3 +110,16 @@ describe("quantités à 6 décimales", () => {
     expect(lineTtcCents(3000, 100_000)).toBe(300_000n); // quantités entières inchangées
   });
 });
+
+describe("calcul de lot", () => {
+  it("ajuste les prix pour tomber pile sur le montant visé", async () => {
+    const { adjustPrices, lotTotal } = await import("@/lib/lot");
+    const lines = [{ quantityMilli: 2000, unitPriceTtcCents: 960000 }, { quantityMilli: 3000, unitPriceTtcCents: 420000 }, { quantityMilli: 1000, unitPriceTtcCents: 300000 }];
+    const prices = adjustPrices(lines, 27_200_000);
+    expect(lotTotal(lines.map((l, i) => ({ ...l, unitPriceTtcCents: prices[i] })))).toBe(27_200_000);
+    // Sans ligne à 1 unité : écart restant plus petit que la plus petite quantité
+    const two = [{ quantityMilli: 220000, unitPriceTtcCents: 4500 }, { quantityMilli: 180000, unitPriceTtcCents: 6000 }];
+    const p2 = adjustPrices(two, 5_150_000);
+    expect(Math.abs(5_150_000 - lotTotal(two.map((l, i) => ({ ...l, unitPriceTtcCents: p2[i] }))))).toBeLessThan(180);
+  });
+});
